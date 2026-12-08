@@ -12,7 +12,7 @@ repository are never translated. See [Languages](i18n.md) for adding another one
 
 ## Try the live demo
 
-Open the [hosted viewer](https://sympoies.github.io/agent-collab/) and choose
+Open the [hosted viewer](https://viewer.sympoies.com/) and choose
 **Open live demo**. It shows synthetic conversations from a public repository;
 you do not need a token, and the demo session saves no settings or credentials.
 The demo checks for changes about every five minutes. ETags avoid downloading
