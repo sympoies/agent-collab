@@ -1558,7 +1558,7 @@ span.chip {
 
 @media (max-width: 720px) {
   .app {
-    padding: 0 10px 68px;
+    padding: 0 0 68px;
   }
 
   .app-shell {
@@ -1567,6 +1567,7 @@ span.chip {
 
   .bar {
     align-items: flex-start;
+    padding: 10px 12px;
   }
 
   .bar h1 {
@@ -1598,12 +1599,12 @@ span.chip {
 
   .workspace {
     grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    padding: 10px 0;
+    gap: 6px;
+    padding: 6px 0;
   }
 
   .topics-pane {
-    padding: 10px;
+    padding: 6px 8px;
   }
 
   /*
@@ -1655,6 +1656,7 @@ span.chip {
   /* The list stays one column, as on a wide screen: every row, the tree and the heading line up. */
   .topics {
     padding: 2px;
+    gap: 4px;
   }
 
   .closed-topics button {
@@ -1662,11 +1664,20 @@ span.chip {
   }
 
   .conversation {
-    padding: 12px 10px 72px;
+    padding: 8px 8px 72px;
+  }
+
+  .pane-frame {
+    border-left: 0;
+    border-right: 0;
+  }
+
+  .topics-frame {
+    border-radius: 0;
   }
 
   .conversation-frame {
-    border-radius: 12px;
+    border-radius: 0;
   }
 
   .jump-to-latest {
@@ -1682,13 +1693,13 @@ span.chip {
   .topic-bar {
     position: sticky;
     /* Sticky offsets count from inside the pane's padding. */
-    top: -12px;
+    top: -8px;
     z-index: 2;
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: -12px -10px 10px;
-    padding: 8px 10px;
+    margin: -8px -8px 8px;
+    padding: 6px 8px;
     background: var(--card);
     border-bottom: 1px solid var(--border);
   }
