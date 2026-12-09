@@ -228,6 +228,64 @@ test.describe("the phone topic bar @csp", () => {
     await expect(page.locator(".source-indicator")).toBeVisible();
   });
 
+  // The global header adds no row while a topic is open: refresh, identity and More join the topic
+  // bar, so back, heading, the topic menu and the toolbar sit on one line.
+  const centre = (box: { y: number; height: number } | null) =>
+    (box?.y ?? 0) + (box?.height ?? 0) / 2;
+
+  const expectOneRow = async (page: Page) => {
+    const header = await page.locator(".bar").boundingBox();
+    expect(header?.height ?? 0).toBeLessThanOrEqual(1);
+    const bar = page.locator(".topic-bar");
+    const controls = [
+      barBack(page),
+      bar.locator("h2"),
+      bar.getByRole("button", { name: en["bar.refresh"] }),
+      bar.locator(".identity-button"),
+      bar.getByRole("button", { name: "More", exact: true }),
+    ];
+    for (const control of controls) await expect(control).toBeVisible();
+    const boxes = await Promise.all(controls.map((control) => control.boundingBox()));
+    const first = centre(boxes[0] ?? null);
+    for (const box of boxes) expect(Math.abs(centre(box) - first)).toBeLessThanOrEqual(2);
+    for (const box of boxes.filter((_, index) => index !== 1)) {
+      expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+      expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+    }
+    const fits = await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    );
+    expect(fits).toBe(true);
+  };
+
+  test("the topic bar carries the toolbar and no header row is left above it @csp", async ({
+    page,
+  }) => {
+    await openTopic(page);
+    await expectOneRow(page);
+    await expect(page.locator(".topic-bar .topic-menu")).toBeVisible();
+    await expect(page.locator(".bar .bar-actions")).toHaveCount(0);
+  });
+
+  test("a long topic name keeps one row and the toolbar stays on screen @csp", async ({ page }) => {
+    await openTopic(page);
+    await barBack(page).click();
+    await page.getByRole("button", { name: `#${LONG_TOPIC}`, exact: true }).click();
+    await expect(page.locator(".topic-bar h2")).toHaveText(`#${LONG_TOPIC}`);
+    await expectOneRow(page);
+  });
+
+  test("the identity button and More open from the topic bar @csp", async ({ page }) => {
+    await openTopic(page);
+    await page.locator(".topic-bar .identity-button").click();
+    await expect(page.locator("#profile-panel")).toBeVisible();
+    // The profile sheet covers the bar until it is closed.
+    await page.getByRole("button", { name: en["profile.close"], exact: true }).click();
+    await expect(page.locator("#profile-panel")).toBeHidden();
+    await page.locator(".topic-bar").getByRole("button", { name: "More", exact: true }).click();
+    await expect(page.locator(".topic-bar").getByRole("menuitem").first()).toBeVisible();
+  });
+
   test("a wide screen keeps the global header and the status line above the range @csp", async ({
     page,
   }) => {

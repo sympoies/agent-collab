@@ -29,7 +29,8 @@ test("the phone toolbar stays at the right on each conversation page @csp", asyn
     await expect(page.locator(".conversation")).toBeVisible();
     await expect(page.getByRole("button", { name: "Refresh" })).toBeVisible();
     await expect(page.getByRole("button", { name: "More" })).toBeVisible();
-    const bar = page.locator(".bar");
+    // On a phone the toolbar is in the topic bar while a conversation is open.
+    const bar = page.locator(".topic-bar");
     const bounds = await bar.evaluate((node) => {
       const root = node.getBoundingClientRect();
       const actions = node.querySelector(".bar-actions")?.getBoundingClientRect();
@@ -53,7 +54,7 @@ test("the phone toolbar stays at the right on a topic conversation @csp", async 
   await page.goto("/");
   await page.getByRole("button", { name: "#api", exact: true }).click();
   await expect(page.locator(".conversation")).toBeVisible();
-  const bar = page.locator(".bar");
+  const bar = page.locator(".topic-bar");
   const bounds = await bar.evaluate((node) => {
     const root = node.getBoundingClientRect();
     const actions = node.querySelector(".bar-actions")?.getBoundingClientRect();

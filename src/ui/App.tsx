@@ -1144,6 +1144,60 @@ export function App({
       />
     ) : null;
 
+  // On a phone conversation the toolbar joins the topic bar, so the global header takes no row.
+  const phoneConversation = narrow && mobileConversation;
+  const toolbar = (
+    <Toolbar
+      primary={
+        onCheckLiveNow === undefined ? (
+          <IconButton
+            label={t("bar.refresh")}
+            disabled={busy || retryingAfterLimit}
+            aria-busy={busy}
+            onClick={() => {
+              run(
+                () => (syncing ? syncTopics() : loader.refresh()),
+                pollIntervalMs ?? 0,
+                "refresh",
+              );
+            }}
+          >
+            <RefreshIcon />
+          </IconButton>
+        ) : (
+          <IconButton
+            label={t("bar.checkLive")}
+            disabled={checkingLive}
+            aria-busy={checkingLive}
+            onClick={() => {
+              setCheckingLive(true);
+              void onCheckLiveNow().finally(() => {
+                setCheckingLive(false);
+              });
+            }}
+          >
+            <RefreshIcon />
+          </IconButton>
+        )
+      }
+      identity={
+        <IdentityButton
+          viewer={viewer}
+          people={people}
+          open={profileOpen}
+          onToggle={() => {
+            if (!profileOpen) dismissHint();
+            setProfileOpen(!profileOpen);
+          }}
+          hint={showIdentityHint}
+        />
+      }
+      onPickLocalFolder={onPickLocalFolder}
+      {...(source?.actionLabel === undefined ? {} : { localFolderActionLabel: source.actionLabel })}
+      onOpenSettings={onOpenSettings}
+    />
+  );
+
   return (
     <div
       className="app app-shell"
@@ -1191,57 +1245,7 @@ export function App({
             )}
           </p>
         )}
-        <Toolbar
-          primary={
-            onCheckLiveNow === undefined ? (
-              <IconButton
-                label={t("bar.refresh")}
-                disabled={busy || retryingAfterLimit}
-                aria-busy={busy}
-                onClick={() => {
-                  run(
-                    () => (syncing ? syncTopics() : loader.refresh()),
-                    pollIntervalMs ?? 0,
-                    "refresh",
-                  );
-                }}
-              >
-                <RefreshIcon />
-              </IconButton>
-            ) : (
-              <IconButton
-                label={t("bar.checkLive")}
-                disabled={checkingLive}
-                aria-busy={checkingLive}
-                onClick={() => {
-                  setCheckingLive(true);
-                  void onCheckLiveNow().finally(() => {
-                    setCheckingLive(false);
-                  });
-                }}
-              >
-                <RefreshIcon />
-              </IconButton>
-            )
-          }
-          identity={
-            <IdentityButton
-              viewer={viewer}
-              people={people}
-              open={profileOpen}
-              onToggle={() => {
-                if (!profileOpen) dismissHint();
-                setProfileOpen(!profileOpen);
-              }}
-              hint={showIdentityHint}
-            />
-          }
-          onPickLocalFolder={onPickLocalFolder}
-          {...(source?.actionLabel === undefined
-            ? {}
-            : { localFolderActionLabel: source.actionLabel })}
-          onOpenSettings={onOpenSettings}
-        />
+        {!phoneConversation && toolbar}
         {profileOpen && (
           <div id="profile-panel">
             <ProfilePanel
@@ -1581,6 +1585,7 @@ export function App({
               ref={setMessagePane}
             >
               <TopicBar
+                toolbar={phoneConversation ? toolbar : null}
                 className={
                   view === "questions" || view === "files" || view === "attention"
                     ? "content-column-bar"
