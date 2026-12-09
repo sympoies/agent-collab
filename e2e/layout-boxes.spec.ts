@@ -91,7 +91,10 @@ for (const width of [1280, 390] as const) {
       });
       expect(m.framed).toBe(true);
       expect(m.scrolls).toBe(true);
-      expect(m.border).toBeGreaterThan(0);
+      // The phone frame is borderless by design (#141); the scrollbar still stays inside it.
+      if (width > 720) {
+        expect(m.border).toBeGreaterThan(0);
+      }
       expect(m.frameRight - m.scrollerRight).toBeGreaterThanOrEqual(m.border);
     });
 

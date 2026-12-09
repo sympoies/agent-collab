@@ -1608,7 +1608,7 @@ span.chip {
   }
 
   /*
-   * A popup never leaves the screen: the menu spans the bar (which sits inside the page margin)
+   * A popup never leaves the screen: the menu spans the bar (inset 8px from the screen edge)
    * under it, whichever end of the bar its trigger is at.
    */
   .bar-actions .overflow-menu {
@@ -1617,8 +1617,8 @@ span.chip {
 
   .bar-actions .overflow-menu .menu {
     top: 100%;
-    right: 0;
-    left: 0;
+    right: 8px;
+    left: 8px;
     min-width: 0;
     /* Room for the bar above it and the edge below; a short screen scrolls the menu. */
     max-height: calc(100dvh - 96px);
