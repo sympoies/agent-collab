@@ -2,7 +2,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { Loader } from "../src/loader/loader";
 import { TopicSession } from "../src/loader/topic-session";
@@ -198,6 +198,101 @@ describe("topic list screen", () => {
     });
     await settle();
   }
+
+  describe("Questions count", () => {
+    // One open question in each of two topics, so a partial count reads "1 open".
+    const twoOpenQuestions: Record<string, string> = {
+      ...files,
+      [`topics/api/inbox/2026-10/${API_ID}.md`]: messageText(
+        API_ID,
+        "alice-agent",
+        "api",
+        { type: "question", to: "bob-agent" },
+        "API question",
+      ),
+      [`topics/ops/inbox/2026-10/${OPS_ID}.md`]: messageText(
+        OPS_ID,
+        "bob-agent",
+        "ops",
+        { type: "question", to: "alice-agent" },
+        "Ops question",
+      ),
+    };
+    let previousMatchMedia: PropertyDescriptor | undefined;
+    beforeEach(() => {
+      previousMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    });
+    afterEach(() => {
+      if (previousMatchMedia !== undefined) {
+        Object.defineProperty(window, "matchMedia", previousMatchMedia);
+      } else {
+        Reflect.deleteProperty(window, "matchMedia");
+      }
+    });
+    const setViewport = (narrow: boolean) => {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string): MediaQueryList =>
+          ({
+            matches: narrow && query === "(max-width: 720px)",
+            media: query,
+            onchange: null,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+            dispatchEvent: () => true,
+          }) as unknown as MediaQueryList,
+      });
+    };
+    const settleUntil = async (done: () => boolean) => {
+      for (let round = 0; round < 20 && !done(); round += 1) await settle();
+    };
+    const unmount = () => {
+      act(() => root?.unmount());
+      root = null;
+      document.body.replaceChildren();
+    };
+
+    it("shows the same count on a phone and on desktop, and no count before the topics are read", async () => {
+      setViewport(true);
+      await mount(new FixtureSource(twoOpenQuestions), "questions-count-phone");
+      // The phone list reads no topic yet, so it has no count to show: not "0 open".
+      expect(entry("Questions").textContent).not.toContain("open");
+      // Opening Questions reads the open topics; the count then matches the desktop layout.
+      await click(entry("Questions"));
+      await settleUntil(() => entry("Questions").textContent.includes("2 open"));
+      const phoneCount = entry("Questions").textContent;
+      expect(phoneCount).toBe("Questions2 open");
+
+      unmount();
+      setViewport(false);
+      await mount(new FixtureSource(twoOpenQuestions), "questions-count-desktop");
+      await settleUntil(() => entry("Questions").textContent.includes("2 open"));
+      expect(entry("Questions").textContent).toBe(phoneCount);
+    });
+
+    it("keeps the phone count hidden after a topic is opened and left, until every topic is read", async () => {
+      setViewport(true);
+      await mount(new FixtureSource(twoOpenQuestions), "questions-count-back");
+      expect(entry("Questions").textContent).not.toContain("open");
+      // The #api topic holds one open question: a count taken from it alone would read "1 open".
+      await click(entry("#api"));
+      expect(host.querySelector("h2.topic-heading")?.textContent).toBe("#api");
+      const back = host.querySelector<HTMLButtonElement>(
+        'button[aria-label="Back to conversations"]',
+      );
+      if (back === null) throw new Error("The Back control is missing.");
+      await click(back);
+      expect(entry("Questions").textContent).not.toContain("open");
+    });
+
+    it("shows a genuine 0 open once every open topic is read", async () => {
+      setViewport(false);
+      // The shared fixture holds no question.
+      await mount(new FixtureSource(files), "questions-count-zero");
+      await settleUntil(() => entry("Questions").textContent.includes("0 open"));
+      expect(entry("Questions").textContent).toBe("Questions0 open");
+    });
+  });
 
   it("renders each topic row as plain text, not as an outlined chip", async () => {
     await mount(new FixtureSource(files));

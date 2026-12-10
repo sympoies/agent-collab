@@ -706,6 +706,9 @@ export function App({
   const allTotal = allNames.length;
   const allDone = allNames.filter((name) => allRead.has(name)).length;
   const allLoading = showingAll && allDone < allTotal;
+  // The open-question count is known only once every open topic has been read, whatever view is
+  // shown: a single topic or Attention view leaves the others unread, and their questions are missing.
+  const countKnown = !topicLayout || allDone >= allTotal;
   const searchInFlight = useRef(new Set<string>());
   const searchAllKey = allNames.join("\n");
   useEffect(() => {
@@ -1423,9 +1426,13 @@ export function App({
                   }}
                 >
                   <span>{t("nav.questions")}</span>
-                  <span className="count">
-                    {t("nav.questionsOpen", { count: questionGroups.open.length })}
-                  </span>
+                  {/* The count is known once the open topics are read; until then it is omitted,
+                      not shown as 0 (a phone list reads no topic before one is opened). */}
+                  {countKnown && (
+                    <span className="count">
+                      {t("nav.questionsOpen", { count: questionGroups.open.length })}
+                    </span>
+                  )}
                 </button>
                 {hasQuestionFilters && questionsNode.open && (
                   <div
