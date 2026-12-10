@@ -61,6 +61,8 @@ export const ja: Messages = {
   "topic.hiddenCount": "非表示（{count}）",
   "topic.unread": "未読 {count} 件",
   "topic.unreadUnknown": "新しいメッセージ",
+  "topic.moreThan99Unread": "未読 99 件以上",
+  "topic.atLeastUnread": "未読 {count} 件以上",
   "heading.attention": "要確認",
   "attention.empty": "最近のメッセージを見るにはトピックをフォローしてください。",
   "attention.loading": "要確認項目を読み込んでいます…",

@@ -189,11 +189,17 @@ describe("the month-split topic index", () => {
     };
     const seenAt = (seen: string) => markSeen(EMPTY_TOPIC_PREFERENCES, "api", seen, [seen]);
     expect(unreadOf(seenAt(id("2026-10", 3)), "api", digest)).toEqual({ unread: true, count: 2 });
+    // The marker predates the loaded rows: the unseen loaded ids bound the unread.
     expect(unreadOf(seenAt(id("2026-10", 1)), "api", digest)).toEqual({
       unread: true,
       count: null,
+      atLeast: 3,
     });
-    expect(unreadOf(EMPTY_TOPIC_PREFERENCES, "api", digest)).toEqual({ unread: true, count: null });
+    expect(unreadOf(EMPTY_TOPIC_PREFERENCES, "api", digest)).toEqual({
+      unread: true,
+      count: null,
+      atLeast: 3,
+    });
   });
 
   it("pages back through index/YYYY-MM.md on demand, one month at a time", async () => {

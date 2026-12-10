@@ -74,6 +74,8 @@ export const en = {
   "topic.hiddenCount": "Hidden ({count})",
   "topic.unread": "{count, plural, one {# unread} other {# unread}}",
   "topic.unreadUnknown": "New messages",
+  "topic.moreThan99Unread": "More than 99 unread",
+  "topic.atLeastUnread": "At least {count} unread",
   "heading.attention": "Attention",
   "attention.empty": "Follow a topic to include its recent messages.",
   "attention.loading": "Loading attention…",

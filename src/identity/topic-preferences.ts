@@ -216,6 +216,12 @@ export interface Unread {
   readonly unread: boolean;
   /** How many, when the topic's index lists its ids; null when only the newest id is known. */
   readonly count: number | null;
+  /**
+   * How many of the loaded ids are unseen, when the exact count is unknown because the index
+   * lists only part of the ids. A lower bound: older months may hold more unseen messages.
+   * Present only when at least one loaded id is unseen.
+   */
+  readonly atLeast?: number;
 }
 
 /** The known message ids for a legacy topic, or null when none are loaded. */
@@ -238,7 +244,9 @@ export function legacyUnreadDigest(
 
 /**
  * Unread state from what the digest knows: the newest id (and the ids, when the index could be
- * trusted) against the last-seen marker. A topic never seen counts everything as unread.
+ * trusted) against the last-seen marker. A topic never seen counts everything as unread. When the
+ * index lists only part of the ids the exact count is unknown and the unseen loaded ids bound it
+ * from below (`atLeast`); without any ids only the newest id is known.
  */
 export function unreadOf(
   preferences: TopicPreferences,
@@ -253,8 +261,14 @@ export function unreadOf(
   const newestId = digest.newestId;
   if (newestId === null) return { unread: false, count: 0 };
   if (seen === undefined) {
-    if (digest.ids === undefined || digest.ids === null || digest.idsComplete === false) {
+    if (digest.ids === undefined || digest.ids === null) {
       return { unread: true, count: null };
+    }
+    if (digest.idsComplete === false) {
+      // Every loaded id is unseen, and older months may hold more: the count is a lower bound.
+      return digest.ids.length > 0
+        ? { unread: true, count: null, atLeast: digest.ids.length }
+        : { unread: true, count: null };
     }
     return { unread: true, count: digest.ids.length };
   }
@@ -280,7 +294,10 @@ export function unreadOf(
       oldestTime > seenTime ||
       (oldestTime === seenTime && !digest.ids.includes(seen.id))
     ) {
-      return { unread: true, count: null };
+      // The marker predates the loaded window: the newer loaded ids bound the unread.
+      return unseen.length > 0
+        ? { unread: true, count: null, atLeast: unseen.length }
+        : { unread: true, count: null };
     }
   }
   return { unread: unseen.length > 0, count: unseen.length };

@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { LocaleProvider } from "../src/i18n/LocaleProvider";
+import type { Unread } from "../src/identity/topic-preferences";
 import type { TopicSummary } from "../src/message/topic-layout";
 import { TopicList } from "../src/ui/TopicList";
 
@@ -32,6 +33,7 @@ describe("topic list search", () => {
       loaded?: ReadonlySet<string>;
       selected?: string | null;
       pinned?: ReadonlySet<string>;
+      unreadCounts?: ReadonlyMap<string, Unread>;
       onLoadAll?: () => void;
     } = {},
   ) {
@@ -46,6 +48,7 @@ describe("topic list search", () => {
             topics={summaries}
             loadedTopics={options.loaded ?? new Set(summaries.map((topic) => topic.name))}
             {...(options.pinned === undefined ? {} : { pinnedTopics: options.pinned })}
+            {...(options.unreadCounts === undefined ? {} : { unreadCounts: options.unreadCounts })}
             onLoadAll={options.onLoadAll ?? (() => undefined)}
             selected={options.selected ?? null}
             pressed={null}
@@ -116,5 +119,34 @@ describe("topic list search", () => {
       input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     });
     expect(input?.value).toBe("");
+  });
+
+  it("shows the exact count, 99+ over ninety-nine, a lower bound as N+, and the dot without ids", () => {
+    const host = render(topics.slice(0, 6), {
+      unreadCounts: new Map<string, Unread>([
+        ["topic-01", { unread: true, count: 11 }],
+        ["topic-02", { unread: true, count: 150 }],
+        ["topic-03", { unread: true, count: null, atLeast: 7 }],
+        ["topic-04", { unread: true, count: null, atLeast: 150 }],
+        ["topic-05", { unread: true, count: null }],
+      ]),
+    });
+    const row = (name: string) => {
+      const button = [...host.querySelectorAll("button")].find(
+        (candidate) => candidate.querySelector(".topic-name")?.textContent === `#${name}`,
+      );
+      if (button === undefined) throw new Error(`The row of ${name} is missing.`);
+      return {
+        badge: button.querySelector(".count[data-count]")?.getAttribute("data-count") ?? null,
+        description: button.getAttribute("aria-description"),
+      };
+    };
+    expect(row("topic-01")).toEqual({ badge: "11", description: "11 unread" });
+    expect(row("topic-02")).toEqual({ badge: "99+", description: "More than 99 unread" });
+    expect(row("topic-03")).toEqual({ badge: "7+", description: "At least 7 unread" });
+    expect(row("topic-04")).toEqual({ badge: "99+", description: "At least 150 unread" });
+    expect(row("topic-05")).toEqual({ badge: "•", description: "New messages" });
+    // A topic without unread messages keeps a plain row.
+    expect(row("topic-06")).toEqual({ badge: null, description: null });
   });
 });
