@@ -604,7 +604,8 @@ button:hover {
   min-height: 38px;
 }
 
-/* A long topic name wraps inside its button; the counter and the new-message badge keep their size. */
+/* A long topic name wraps inside its button on the phone; on the desktop it is cut with an
+   ellipsis instead (the min-width 721px block below). The counter and the badge keep their size. */
 .topics .topic-name {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -617,6 +618,25 @@ button:hover {
 
 .topics .count[data-count]::before {
   content: attr(data-count);
+}
+
+/*
+ * Desktop (issue #140): a topic row is one line. The name is cut with an ellipsis instead of
+ * wrapping, so every row keeps the same height and the counter and the badge stay on the name's
+ * line. The 44 px menu centres on the row: its offset is -(gap + row half + menu half), so with
+ * the 6 px gap the −48 px puts the menu's centre exactly on the name's centre. The phone keeps
+ * the wrapping name above and the −46 px offset, which centres the menu with its 4 px gap.
+ */
+@media (min-width: 721px) {
+  .topics .topic-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .topic-preference-menu {
+    margin-top: -48px;
+  }
 }
 
 .topics button[aria-pressed="true"],
