@@ -1620,8 +1620,8 @@ span.chip {
     right: 8px;
     left: 8px;
     min-width: 0;
-    /* Room for the bar above it and the edge below; a short screen scrolls the menu. */
-    max-height: calc(100dvh - 96px);
+    /* Room for the bar above it, a notice or the first-run hint above that, and the edge below; a short screen scrolls the menu. */
+    max-height: calc(100dvh - 160px);
     margin-top: 6px;
     overflow-y: auto;
   }
@@ -1719,9 +1719,34 @@ span.chip {
     grid-row: 1;
   }
 
-  .topic-bar.content-column-bar .topic-menu {
+  .topic-bar.content-column-bar .topic-bar-end {
     grid-column: 3;
     grid-row: 1;
+  }
+
+  /* The topic menu and the toolbar share the trailing end of the bar, one row with the title. */
+  .topic-bar-end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .topic-bar .bar-actions {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  /* Touch targets: every control on the topic bar is at least 44 px square. */
+  .topic-bar .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .topic-bar .identity-button {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
   }
 
   /* The title is one line, cut with an ellipsis; the back control shrinks first. */
@@ -1747,6 +1772,11 @@ span.chip {
   }
 
   .topic-menu summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
     padding: 4px 12px;
     border: 1px solid var(--border);
     border-radius: 999px;
@@ -1770,7 +1800,17 @@ span.chip {
     margin-left: auto;
   }
 
-  /* Only the toolbar stays in the global header while a topic is open. */
+  /*
+   * While a topic is open the global header has no row of its own: the title and the status line
+   * are hidden and the toolbar sits in the topic bar. Its profile panel is fixed, so the header keeps
+   * no height.
+   */
+  .app-shell[data-mobile-view="conversation"] .bar {
+    padding: 0;
+    background: none;
+    border-bottom: 0;
+  }
+
   .app-shell[data-mobile-view="conversation"] .bar h1,
   .app-shell[data-mobile-view="conversation"] .source-indicator {
     display: none;

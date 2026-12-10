@@ -10,6 +10,8 @@ interface TopicBarProps {
   readonly onBack: () => void;
   /** Controls that take too much room on a phone (jump to date, loaded count); null for none. */
   readonly menu: ReactNode;
+  /** The toolbar, on a phone conversation only; null where it stays in the global header. */
+  readonly toolbar: ReactNode;
 }
 
 /** The back control, the name and the options of the open view; it stays on top on a phone. */
@@ -20,8 +22,16 @@ export function TopicBar({
   headingRef,
   onBack,
   menu,
+  toolbar,
 }: TopicBarProps) {
   const t = useT();
+  const topicMenu =
+    menu === null ? null : (
+      <details className="topic-menu">
+        <summary aria-label={t("topic.menu")}>…</summary>
+        <div className="topic-menu-body">{menu}</div>
+      </details>
+    );
   return (
     <div className={`topic-bar${className === undefined ? "" : ` ${className}`}`}>
       <button
@@ -36,11 +46,13 @@ export function TopicBar({
       <h2 id="conversation-heading" className={headingClass} ref={headingRef} tabIndex={-1}>
         {heading}
       </h2>
-      {menu !== null && (
-        <details className="topic-menu">
-          <summary aria-label={t("topic.menu")}>…</summary>
-          <div className="topic-menu-body">{menu}</div>
-        </details>
+      {toolbar === null ? (
+        topicMenu
+      ) : (
+        <div className="topic-bar-end">
+          {topicMenu}
+          {toolbar}
+        </div>
       )}
     </div>
   );

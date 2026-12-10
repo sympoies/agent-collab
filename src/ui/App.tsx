@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type { Loader } from "../loader/loader";
 import { Poller } from "../loader/poller";
@@ -197,6 +197,19 @@ export interface AppProps {
   readonly limitHit?: boolean;
   /** The viewer reads with a token: shows the higher-limit banner and a way to remove it. */
   readonly signedIn?: { readonly onRemove: () => void };
+}
+
+/** The toolbar controls that can hold focus across a remount. */
+type ToolbarControl = "primary" | "identity" | "more";
+
+/** Which toolbar control an element belongs to; the More menu's items count as More. */
+function toolbarControlKind(element: HTMLElement): ToolbarControl | null {
+  if (element.closest(".overflow-menu") !== null) return "more";
+  const bar = element.closest(".bar-actions");
+  if (bar === null) return null;
+  if (element.classList.contains("identity-button")) return "identity";
+  if (bar.firstElementChild === element) return "primary";
+  return null;
 }
 
 export function App({
@@ -1144,6 +1157,100 @@ export function App({
       />
     ) : null;
 
+  // On a phone conversation the toolbar joins the topic bar, so the global header takes no row.
+  const phoneConversation = narrow && mobileConversation;
+
+  // Moving the toolbar remounts it, and the focused control leaves the document with it. Remember
+  // which toolbar control had focus, then give focus to the matching control in the new place
+  // when the width threshold itself moved the toolbar.
+  const toolbarFocus = useRef<{ kind: ToolbarControl; element: HTMLElement } | null>(null);
+  const prevNarrow = useRef(narrow);
+  useEffect(() => {
+    const remember = (event: FocusEvent) => {
+      const target = event.target;
+      toolbarFocus.current = null;
+      if (!(target instanceof HTMLElement)) return;
+      const kind = toolbarControlKind(target);
+      if (kind !== null) toolbarFocus.current = { kind, element: target };
+    };
+    document.addEventListener("focusin", remember);
+    return () => {
+      document.removeEventListener("focusin", remember);
+    };
+  }, []);
+  useLayoutEffect(() => {
+    const crossed = prevNarrow.current !== narrow;
+    prevNarrow.current = narrow;
+    const last = toolbarFocus.current;
+    toolbarFocus.current = null;
+    if (!crossed || last === null || last.element.isConnected) return;
+    const active = document.activeElement;
+    if (active !== null && active !== document.body) return;
+    const bar = document.querySelector<HTMLElement>(".bar-actions");
+    if (bar === null) return;
+    const identity = bar.querySelector<HTMLElement>(".identity-button");
+    const more = bar.querySelector<HTMLElement>("[aria-haspopup=menu]");
+    const target =
+      last.kind === "primary"
+        ? bar.firstElementChild
+        : last.kind === "more" && narrow
+          ? more
+          : identity;
+    if (target instanceof HTMLElement) target.focus();
+  }, [narrow, phoneConversation]);
+
+  const toolbar = (
+    <Toolbar
+      primary={
+        onCheckLiveNow === undefined ? (
+          <IconButton
+            label={t("bar.refresh")}
+            disabled={busy || retryingAfterLimit}
+            aria-busy={busy}
+            onClick={() => {
+              run(
+                () => (syncing ? syncTopics() : loader.refresh()),
+                pollIntervalMs ?? 0,
+                "refresh",
+              );
+            }}
+          >
+            <RefreshIcon />
+          </IconButton>
+        ) : (
+          <IconButton
+            label={t("bar.checkLive")}
+            disabled={checkingLive}
+            aria-busy={checkingLive}
+            onClick={() => {
+              setCheckingLive(true);
+              void onCheckLiveNow().finally(() => {
+                setCheckingLive(false);
+              });
+            }}
+          >
+            <RefreshIcon />
+          </IconButton>
+        )
+      }
+      identity={
+        <IdentityButton
+          viewer={viewer}
+          people={people}
+          open={profileOpen}
+          onToggle={() => {
+            if (!profileOpen) dismissHint();
+            setProfileOpen(!profileOpen);
+          }}
+          hint={showIdentityHint}
+        />
+      }
+      onPickLocalFolder={onPickLocalFolder}
+      {...(source?.actionLabel === undefined ? {} : { localFolderActionLabel: source.actionLabel })}
+      onOpenSettings={onOpenSettings}
+    />
+  );
+
   return (
     <div
       className="app app-shell"
@@ -1191,57 +1298,7 @@ export function App({
             )}
           </p>
         )}
-        <Toolbar
-          primary={
-            onCheckLiveNow === undefined ? (
-              <IconButton
-                label={t("bar.refresh")}
-                disabled={busy || retryingAfterLimit}
-                aria-busy={busy}
-                onClick={() => {
-                  run(
-                    () => (syncing ? syncTopics() : loader.refresh()),
-                    pollIntervalMs ?? 0,
-                    "refresh",
-                  );
-                }}
-              >
-                <RefreshIcon />
-              </IconButton>
-            ) : (
-              <IconButton
-                label={t("bar.checkLive")}
-                disabled={checkingLive}
-                aria-busy={checkingLive}
-                onClick={() => {
-                  setCheckingLive(true);
-                  void onCheckLiveNow().finally(() => {
-                    setCheckingLive(false);
-                  });
-                }}
-              >
-                <RefreshIcon />
-              </IconButton>
-            )
-          }
-          identity={
-            <IdentityButton
-              viewer={viewer}
-              people={people}
-              open={profileOpen}
-              onToggle={() => {
-                if (!profileOpen) dismissHint();
-                setProfileOpen(!profileOpen);
-              }}
-              hint={showIdentityHint}
-            />
-          }
-          onPickLocalFolder={onPickLocalFolder}
-          {...(source?.actionLabel === undefined
-            ? {}
-            : { localFolderActionLabel: source.actionLabel })}
-          onOpenSettings={onOpenSettings}
-        />
+        {!phoneConversation && toolbar}
         {profileOpen && (
           <div id="profile-panel">
             <ProfilePanel
@@ -1581,6 +1638,7 @@ export function App({
               ref={setMessagePane}
             >
               <TopicBar
+                toolbar={phoneConversation ? toolbar : null}
                 className={
                   view === "questions" || view === "files" || view === "attention"
                     ? "content-column-bar"
@@ -1597,7 +1655,7 @@ export function App({
                 onBack={() => {
                   setMobileConversation(false);
                 }}
-                menu={narrow ? range : null}
+                menu={narrow && view === "chat" ? range : null}
                 heading={
                   <>
                     {view === "questions"
@@ -1660,7 +1718,7 @@ export function App({
                   onOpenMessage={openAttentionMessage}
                 />
               )}
-              {!narrow && range}
+              {(!narrow || view === "files") && range}
               {view !== "questions" && selectedLoader !== null && paging.hasOlder && (
                 <button
                   type="button"

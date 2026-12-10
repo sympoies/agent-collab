@@ -53,19 +53,20 @@ const OPENERS: Record<string, (page: Page) => Promise<void>> = {
   },
 };
 
-// Only the More menu's trigger can sit at different places along the bar (the bar is given the
-// full width and its buttons are packed to the start, middle or end). The topic options button
-// ends the sticky bar, the tooltip is anchored to a message time and the profile panel is a
-// full-screen sheet, so those are checked once, as laid out.
-const MOVABLE = new Set([".menu"]);
-const POSITIONS = ["flex-start", "center", "flex-end"] as const;
-/** Where the middle of the More button must be, as a share of the viewport width, per position. */
-const EXPECTED_CENTER: Record<(typeof POSITIONS)[number], readonly [number, number]> = {
-  "flex-start": [0, 0.4],
-  center: [0.4, 0.8],
-  "flex-end": [0.8, 1],
-};
+// Each popup is checked where the app shows its trigger. The More button sits at the end of the
+// toolbar: in the header's row on the topic list, and at the end of the topic bar in a conversation.
+// The topic options button ends the sticky bar, the tooltip is anchored to a message time and the
+// profile panel is a full-screen sheet.
 const shots = process.env.PLAYWRIGHT_SCREENSHOT_DIR ?? "";
+
+// On the topic list the toolbar is the header's row, after the title. Its margins place it at the
+// start, the middle or the end of the row, so the More menu is checked from three horizontal
+// positions. Each margin pair is set on the toolbar's own style.
+const LIST_PACKING = {
+  start: { marginLeft: "0px", marginRight: "auto" },
+  center: { marginLeft: "auto", marginRight: "auto" },
+  end: { marginLeft: "auto", marginRight: "0px" },
+} as const;
 
 // The portrait phones of the acceptance criteria (360, 390 and 430), and a landscape one (still
 // under the 720 px phone layout).
@@ -76,6 +77,47 @@ const SIZES = [
   { width: 640, height: 360 },
 ];
 
+async function openSnapshot(page: Page, width: number, height: number) {
+  await page.route("**/hosted-snapshot.json", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: snapshot }),
+  );
+  await page.setViewportSize({ width, height });
+  await page.goto("/");
+}
+
+/** Asserts the popup opened by `opener` is inside the viewport, with no clipped text. */
+async function expectPopupInside(
+  page: Page,
+  selector: string,
+  margin: number,
+  shot: string,
+): Promise<void> {
+  const element = page.locator(selector).filter({ visible: true }).first();
+  await expect(element).toBeVisible();
+  const box = await element.boundingBox();
+  const viewport = page.viewportSize();
+  expect(box).not.toBeNull();
+  if (box === null || viewport === null) return;
+  expect(box.x, "left edge").toBeGreaterThanOrEqual(margin - 0.5);
+  expect(box.y, "top edge").toBeGreaterThanOrEqual(margin - 0.5);
+  expect(box.x + box.width, "right edge").toBeLessThanOrEqual(viewport.width - margin + 0.5);
+  expect(box.y + box.height, "bottom edge").toBeLessThanOrEqual(viewport.height - margin + 0.5);
+  // No text is cut: every descendant fits the popup, and no item overflows its own box.
+  const clipped = await element.evaluate((root): string[] =>
+    [root as HTMLElement, ...Array.from(root.querySelectorAll<HTMLElement>("*"))]
+      .filter((node) => node.scrollWidth > node.clientWidth + 1 && node.clientWidth > 0)
+      .filter((node) => getComputedStyle(node).overflowX !== "auto")
+      .map((node): string => node.getAttribute("class") ?? node.tagName),
+  );
+  expect(clipped, "clipped text").toEqual([]);
+  if (shots !== "") {
+    mkdirSync(shots, { recursive: true });
+    await page.screenshot({
+      path: join(shots, `${shot}-${String(viewport.width)}x${String(viewport.height)}.png`),
+    });
+  }
+}
+
 for (const { width, height } of SIZES) {
   test.describe(`popups at ${String(width)}x${String(height)} @csp`, () => {
     test("every popup has an opener in this test @csp", () => {
@@ -83,66 +125,35 @@ for (const { width, height } of SIZES) {
     });
 
     for (const popup of POPUPS) {
-      for (const position of MOVABLE.has(popup.selector) ? POSITIONS : (["as laid out"] as const)) {
-        test(`${popup.selector} stays inside the viewport, trigger ${position} @csp`, async ({
+      test(`${popup.selector} stays inside the viewport @csp`, async ({ page }) => {
+        await openSnapshot(page, width, height);
+        await page.getByRole("button", { name: en["nav.all"], exact: true }).click();
+        await expect(page.locator(".message").first()).toBeVisible();
+        const opener = OPENERS[popup.selector];
+        expect(opener, popup.selector).toBeDefined();
+        await opener?.(page);
+        await expectPopupInside(
           page,
-        }) => {
-          await page.route("**/hosted-snapshot.json", (route) =>
-            route.fulfill({ status: 200, contentType: "application/json", body: snapshot }),
-          );
-          await page.setViewportSize({ width, height });
-          await page.goto("/");
-          await page.getByRole("button", { name: en["nav.all"], exact: true }).click();
-          await expect(page.locator(".message").first()).toBeVisible();
-          if (position !== "as laid out") {
-            // Give the bar the full width and pack its buttons to the start, middle or end, then
-            // check the More button really moved there before opening the menu.
-            await page.locator(".bar-actions").evaluate((node, value) => {
-              node.style.width = "100%";
-              node.style.justifyContent = value;
-            }, position);
-            const trigger = await page
-              .getByRole("button", { name: en["bar.more"], exact: true })
-              .boundingBox();
-            expect(trigger).not.toBeNull();
-            const center = ((trigger?.x ?? 0) + (trigger?.width ?? 0) / 2) / width;
-            const [low, high] = EXPECTED_CENTER[position];
-            expect(center, "the trigger's place along the bar").toBeGreaterThanOrEqual(low);
-            expect(center, "the trigger's place along the bar").toBeLessThanOrEqual(high);
-          }
-          const opener = OPENERS[popup.selector];
-          expect(opener, popup.selector).toBeDefined();
-          await opener?.(page);
-          const element = page.locator(popup.selector).filter({ visible: true }).first();
-          await expect(element).toBeVisible();
-          const box = await element.boundingBox();
-          const viewport = page.viewportSize();
-          expect(box).not.toBeNull();
-          if (box === null || viewport === null) return;
-          const m = popup.margin;
-          expect(box.x, "left edge").toBeGreaterThanOrEqual(m - 0.5);
-          expect(box.y, "top edge").toBeGreaterThanOrEqual(m - 0.5);
-          expect(box.x + box.width, "right edge").toBeLessThanOrEqual(viewport.width - m + 0.5);
-          expect(box.y + box.height, "bottom edge").toBeLessThanOrEqual(viewport.height - m + 0.5);
-          // No text is cut: every descendant fits the popup, and no item overflows its own box.
-          const clipped = await element.evaluate((root): string[] =>
-            [root as HTMLElement, ...Array.from(root.querySelectorAll<HTMLElement>("*"))]
-              .filter((node) => node.scrollWidth > node.clientWidth + 1 && node.clientWidth > 0)
-              .filter((node) => getComputedStyle(node).overflowX !== "auto")
-              .map((node): string => node.getAttribute("class") ?? node.tagName),
-          );
-          expect(clipped, "clipped text").toEqual([]);
-          if (shots !== "" && (position === "flex-start" || position === "as laid out")) {
-            mkdirSync(shots, { recursive: true });
-            await page.screenshot({
-              path: join(
-                shots,
-                `popup-${popup.selector.replace(/[^a-z]+/g, "")}-${String(width)}x${String(height)}.png`,
-              ),
-            });
-          }
-        });
-      }
+          popup.selector,
+          popup.margin,
+          `popup-${popup.selector.replace(/[^a-z]+/g, "")}`,
+        );
+      });
+    }
+
+    for (const [name, margins] of Object.entries(LIST_PACKING)) {
+      test(`the More menu stays inside the viewport on the topic list, toolbar at the ${name} @csp`, async ({
+        page,
+      }) => {
+        await openSnapshot(page, width, height);
+        await expect(page.getByRole("button", { name: en["nav.all"], exact: true })).toBeVisible();
+        await page.locator(".bar .bar-actions").evaluate((node, value) => {
+          Object.assign((node as HTMLElement).style, value);
+        }, margins);
+        await OPENERS[".menu"]?.(page);
+        const popup = POPUPS.find((item) => item.selector === ".menu");
+        await expectPopupInside(page, ".menu", popup?.margin ?? 0, `popup-list-${name}-menu`);
+      });
     }
   });
 }

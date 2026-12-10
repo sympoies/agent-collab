@@ -3232,7 +3232,13 @@ for (const code of LOCALES) {
       if (view.size.width < 721) {
         await page.getByRole("button", { name: messages["nav.all"] }).click();
         await expect(page.getByRole("button", { name: messages["nav.back"] })).toBeVisible();
-        await expectNoClipping(page, ".back-to-topics, .conversation h2");
+        await expectNoClipping(page, ".back-to-topics");
+        // The heading shares its row with the toolbar, so a long name is cut with an ellipsis; it stays on one line.
+        const { height, fontSize } = await page.locator(".topic-bar h2").evaluate((node) => ({
+          height: node.getBoundingClientRect().height,
+          fontSize: parseFloat(getComputedStyle(node).fontSize),
+        }));
+        expect(height).toBeLessThanOrEqual(fontSize * 1.7);
       }
       await expect(page.getByRole("link", { name: messages["nav.jumpLatest"] })).toBeAttached();
       expect(
