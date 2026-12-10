@@ -276,8 +276,8 @@ test.describe("the phone topic bar @csp", () => {
   });
 
   // Files and Questions have no topic menu on the phone, so their heading has the row beside back
-  // and the toolbar to itself. The heading stays on one line in every locale at 390px and 360px;
-  // where it is too long for the row, English "Questions" at 360px is cut with an ellipsis.
+  // and the toolbar to itself. The heading stays on one line and is not cut in every locale at
+  // 390px and 360px.
   const catalogs = { en, ja, "zh-TW": zhTW } as const;
   for (const code of LOCALES) {
     for (const width of [390, 360]) {
@@ -295,27 +295,69 @@ test.describe("the phone topic bar @csp", () => {
         await page.goto("/");
         // The Questions button also carries its count, so only Files is matched exactly.
         const views = [
-          { name: messages["nav.files"], exact: true },
-          { name: messages["nav.questions"], exact: false },
+          { name: messages["nav.files"], exact: true, ellipsisOk: false },
+          // English "Questions" at 360px is 13px wider than the row. Like "All conversations", it stays
+          // on one line with an ellipsis and the copy is unchanged.
+          {
+            name: messages["nav.questions"],
+            exact: false,
+            ellipsisOk: code === "en" && width === 360,
+          },
         ];
-        for (const { name, exact } of views) {
+        for (const { name, exact, ellipsisOk } of views) {
           await page.getByRole("button", { name, exact }).click();
           const heading = page.locator(".conversation h2");
           await expect(heading).toBeVisible();
-          const { height, fontSize, clipped, ellipsis } = await heading.evaluate((node) => ({
+          const { height, fontSize, clipped, overflow, box } = await heading.evaluate((node) => ({
             height: node.getBoundingClientRect().height,
             fontSize: parseFloat(getComputedStyle(node).fontSize),
             clipped: node.scrollWidth > node.clientWidth + 1,
-            ellipsis: getComputedStyle(node).textOverflow === "ellipsis",
+            overflow: getComputedStyle(node).textOverflow,
+            box: `client ${String(node.clientWidth)}, scroll ${String(node.scrollWidth)}`,
           }));
           expect(height, `"${name}" heading wraps`).toBeLessThanOrEqual(fontSize * 1.7);
-          // A heading that does not fit beside the toolbar is cut with an ellipsis, on one line.
-          expect(!clipped || ellipsis, `"${name}" heading is cut without an ellipsis`).toBe(true);
+          if (ellipsisOk) {
+            expect(overflow, `"${name}" heading must end in an ellipsis (${box})`).toBe("ellipsis");
+          } else {
+            expect(clipped, `"${name}" heading is cut (${box})`).toBe(false);
+          }
           await page.getByRole("button", { name: messages["nav.back"] }).click();
         }
       });
     }
   }
+
+  // The date range stays on the phone's Files view, inline in the content, so the jump still changes
+  // which files are listed, and the heading keeps the row beside back and the toolbar.
+  test("phone Files of a topic shows the date range and an uncut heading at 390px @csp", async ({
+    page,
+  }) => {
+    await openTopic(page);
+    await barBack(page).click();
+    await page.getByRole("button", { name: /^Files/ }).click();
+    await page
+      .getByRole("button", { name: en["files.topicScope"].replace("{topic}", "general") })
+      .click();
+    await expect(page.locator("#conversation-heading")).toHaveText(
+      en["heading.filesIn"].replace("{topic}", "general"),
+    );
+    await expect(page.locator(".conversation .range-bar")).toBeVisible();
+    await expect(page.locator(".topic-bar .topic-menu")).toHaveCount(0);
+    // "Files in #<topic>" carries a variable topic name, so like "All conversations" it may end in an
+    // ellipsis on one line; the heading must not wrap and must not clip without one.
+    const { clipped, overflow, height, fontSize, box } = await page
+      .locator(".conversation h2")
+      .evaluate((node) => ({
+        clipped: node.scrollWidth > node.clientWidth + 1,
+        overflow: getComputedStyle(node).textOverflow,
+        height: node.getBoundingClientRect().height,
+        fontSize: parseFloat(getComputedStyle(node).fontSize),
+        box: `client ${String(node.clientWidth)}, scroll ${String(node.scrollWidth)}`,
+      }));
+    expect(height, "Files heading wraps").toBeLessThanOrEqual(fontSize * 1.7);
+    if (clipped)
+      expect(overflow, `Files heading is cut without an ellipsis (${box})`).toBe("ellipsis");
+  });
 
   test("a long topic name keeps one row and the toolbar stays on screen @csp", async ({ page }) => {
     await openTopic(page);

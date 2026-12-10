@@ -1718,7 +1718,7 @@ export function App({
                   onOpenMessage={openAttentionMessage}
                 />
               )}
-              {!narrow && range}
+              {(!narrow || view === "files") && range}
               {view !== "questions" && selectedLoader !== null && paging.hasOlder && (
                 <button
                   type="button"
