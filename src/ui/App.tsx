@@ -1423,9 +1423,13 @@ export function App({
                   }}
                 >
                   <span>{t("nav.questions")}</span>
-                  <span className="count">
-                    {t("nav.questionsOpen", { count: questionGroups.open.length })}
-                  </span>
+                  {/* The count is known once the open topics are read; until then it is omitted,
+                      not shown as 0 (a phone list reads no topic before one is opened). */}
+                  {!allLoading && (
+                    <span className="count">
+                      {t("nav.questionsOpen", { count: questionGroups.open.length })}
+                    </span>
+                  )}
                 </button>
                 {hasQuestionFilters && questionsNode.open && (
                   <div

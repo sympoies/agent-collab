@@ -199,6 +199,70 @@ describe("topic list screen", () => {
     await settle();
   }
 
+  it("shows the same Questions count on a phone and on desktop, and never 0 before the topics are read", async () => {
+    const repository: Record<string, string> = {
+      ...files,
+      [`topics/api/inbox/2026-10/${API_ID}.md`]: messageText(
+        API_ID,
+        "alice-agent",
+        "api",
+        { type: "question", to: "bob-agent" },
+        "API question",
+      ),
+      [`topics/ops/inbox/2026-10/${OPS_ID}.md`]: messageText(
+        OPS_ID,
+        "bob-agent",
+        "ops",
+        { type: "question", to: "alice-agent" },
+        "Ops question",
+      ),
+    };
+    const previousMatchMedia = Object.getOwnPropertyDescriptor(window, "matchMedia");
+    const setViewport = (narrow: boolean) => {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: (query: string): MediaQueryList =>
+          ({
+            matches: narrow && query === "(max-width: 720px)",
+            media: query,
+            onchange: null,
+            addEventListener: () => undefined,
+            removeEventListener: () => undefined,
+            dispatchEvent: () => true,
+          }) as unknown as MediaQueryList,
+      });
+    };
+    const settleUntil = async (done: () => boolean) => {
+      for (let round = 0; round < 20 && !done(); round += 1) await settle();
+    };
+    try {
+      setViewport(true);
+      await mount(new FixtureSource(repository), "questions-count-phone");
+      // The phone list reads no topic yet, so it has no count to show: not "0 open".
+      expect(entry("Questions").textContent).not.toContain("open");
+      // Opening Questions reads the open topics; the count then matches the desktop layout.
+      await click(entry("Questions"));
+      await settleUntil(() => entry("Questions").textContent.includes("2 open"));
+      const phoneCount = entry("Questions").textContent;
+      expect(phoneCount).toBe("Questions2 open");
+
+      act(() => root?.unmount());
+      root = null;
+      document.body.replaceChildren();
+
+      setViewport(false);
+      await mount(new FixtureSource(repository), "questions-count-desktop");
+      await settleUntil(() => entry("Questions").textContent.includes("2 open"));
+      expect(entry("Questions").textContent).toBe(phoneCount);
+    } finally {
+      if (previousMatchMedia !== undefined) {
+        Object.defineProperty(window, "matchMedia", previousMatchMedia);
+      } else {
+        Reflect.deleteProperty(window, "matchMedia");
+      }
+    }
+  });
+
   it("renders each topic row as plain text, not as an outlined chip", async () => {
     await mount(new FixtureSource(files));
     const rows = [...host.querySelectorAll<HTMLButtonElement>(".topics > button")].filter(
