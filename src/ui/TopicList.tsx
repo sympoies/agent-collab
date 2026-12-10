@@ -83,6 +83,7 @@ export function TopicList({
 
   const row = (topic: TopicSummary) => {
     const unread = unreadCounts?.get(topic.name);
+    const label = t("topic.label", { topic: topic.name });
     return (
       <Fragment key={topic.name}>
         <button
@@ -90,12 +91,12 @@ export function TopicList({
           className={onTogglePreference === undefined ? undefined : "topic-entry-button"}
           aria-pressed={pressed === topic.name}
           aria-description={unread === undefined ? undefined : unreadDescription(unread, t)}
-          title={topic.title ?? undefined}
+          title={topic.title ? `${label} — ${topic.title}` : label}
           onClick={(event) => {
             onSelect(topic, event.currentTarget);
           }}
         >
-          <span className="topic-name">{t("topic.label", { topic: topic.name })}</span>
+          <span className="topic-name">{label}</span>
           {preferenceFlags !== undefined && <TopicStateCue flags={preferenceFlags(topic.name)} />}
           {unread !== undefined && (
             <span className="count" data-count={unreadBadgeText(unread)} aria-hidden="true" />

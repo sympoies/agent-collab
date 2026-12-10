@@ -31,11 +31,26 @@ async function json(route: Route, value: unknown) {
 }
 
 /**
- * What the stubbed repository serves: three open topics, the long one holding two messages. The
- * topics have no generated index.md, so a topic's digest knows only its newest message and its
- * unread badge is the dot.
+ * The per-topic generated `index.md` listing 120 messages: the digest trusts the file, the row
+ * badge then reads 99+, and the row keeps the same one-line geometry as with the dot badge.
  */
-async function serveRepository(page: Page) {
+function topicIndexWith120Messages(topic: string): string {
+  const rows: string[] = [];
+  for (let i = 0; i < 120; i += 1) {
+    const day = String(1 + (i % 28)).padStart(2, "0");
+    const hour = String(8 + Math.floor(i / 28)).padStart(2, "0");
+    rows.push(`| 2026-10-${day}T${hour}00-alice-agent-${topic}-01 | alice-agent |`);
+  }
+  return ["# index", "", "| id | from |", "|---|---|", ...rows].join("\n");
+}
+
+/**
+ * What the stubbed repository serves: three open topics, the long one holding two messages. The
+ * topics have no generated index.md by default, so a topic's digest knows only its newest message
+ * and its unread badge is the dot; `longTopicIndex` serves a generated index for the long topic
+ * instead.
+ */
+async function serveRepository(page: Page, longTopicIndex?: string) {
   await page.route("https://api.github.com/**", async (route) => {
     const request = route.request();
     const path = new URL(request.url()).pathname.replace("/repos/alice-agent/fixture-repo", "");
@@ -68,7 +83,13 @@ async function serveRepository(page: Page) {
     } else if (path === "/git/trees/topic:api" || path === "/git/trees/topic:general") {
       await json(route, { truncated: false, tree: [] });
     } else if (path === "/git/trees/topic:long") {
-      await json(route, { truncated: false, tree: [entry("inbox", "inbox:long", "tree")] });
+      await json(route, {
+        truncated: false,
+        tree: [
+          entry("inbox", "inbox:long", "tree"),
+          ...(longTopicIndex === undefined ? [] : [entry("index.md", "topic:long-index", "blob")]),
+        ],
+      });
     } else if (path === "/git/trees/inbox:long") {
       await json(route, {
         truncated: false,
@@ -83,6 +104,8 @@ async function serveRepository(page: Page) {
       });
     } else if (path === "/git/blobs/marker") {
       await route.fulfill({ status: 200, body: MARKER });
+    } else if (path === "/git/blobs/topic:long-index") {
+      await route.fulfill({ status: 200, body: longTopicIndex ?? "" });
     } else if (path === "/git/blobs/index") {
       await route.fulfill({
         status: 200,
@@ -91,7 +114,7 @@ async function serveRepository(page: Page) {
           "|---|---|---|",
           "| api | | open |",
           "| general | | open |",
-          `| ${LONG_TOPIC} | | open |`,
+          `| ${LONG_TOPIC} | Recipe app release planning | open |`,
         ].join("\n"),
       });
     } else {
@@ -163,6 +186,11 @@ test("a long topic row stays on one line at desktop width", async ({ page }) => 
     })),
   ).toEqual({ overflow: "ellipsis", whiteSpace: "nowrap", clipped: true });
 
+  // The tooltip carries the full name even when the row clips it: the name
+  // plus the topic's title when it has one, and the name alone otherwise.
+  await expect(longRow).toHaveAttribute("title", `#${LONG_TOPIC} — Recipe app release planning`);
+  await expect(shortRow).toHaveAttribute("title", "#api");
+
   // Nothing overflows horizontally: the row clips its name and the page never scrolls sideways.
   expect(await longRow.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   expect(
@@ -172,5 +200,47 @@ test("a long topic row stays on one line at desktop width", async ({ page }) => 
   if (screenshots !== "") {
     mkdirSync(screenshots, { recursive: true });
     await page.screenshot({ path: join(screenshots, "topic-row-one-line-1280.png") });
+  }
+});
+
+test("the 99+ badge still centres on the one-line clipped name", async ({ page }) => {
+  const screenshots = process.env.PLAYWRIGHT_SCREENSHOT_DIR ?? "";
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await serveRepository(page, topicIndexWith120Messages(LONG_TOPIC));
+  await openRepository(page);
+
+  const list = page.locator(".topics-pane");
+  const longRow = list.getByRole("button", { name: `#${LONG_TOPIC}`, exact: true });
+  const shortRow = list.getByRole("button", { name: "#api", exact: true });
+  await expect(longRow).toBeVisible();
+
+  // The per-topic index of 120 messages makes the badge read 99+, its widest form.
+  const badge = longRow.locator(".count[data-count]");
+  await expect(badge).toHaveAttribute("data-count", "99+");
+
+  const name = longRow.locator(".topic-name");
+  const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
+  const [longBox, shortBox, nameBox, badgeBox] = await Promise.all([
+    longRow.boundingBox(),
+    shortRow.boundingBox(),
+    name.boundingBox(),
+    badge.boundingBox(),
+  ]);
+  if (longBox === null || shortBox === null || nameBox === null || badgeBox === null)
+    throw new Error("a row box is missing");
+  // The row is one line, and the wide badge shares the name's vertical center.
+  expect(Math.abs(longBox.height - shortBox.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(middle(badgeBox) - middle(nameBox))).toBeLessThanOrEqual(1);
+  // The name still clips with an ellipsis beside the wide badge.
+  expect(
+    await name.evaluate((node) => ({
+      clipped: node.scrollWidth > node.clientWidth,
+      oneLine: getComputedStyle(node).whiteSpace === "nowrap",
+    })),
+  ).toEqual({ clipped: true, oneLine: true });
+
+  if (screenshots !== "") {
+    mkdirSync(screenshots, { recursive: true });
+    await page.screenshot({ path: join(screenshots, "topic-row-99-plus-1280.png") });
   }
 });
