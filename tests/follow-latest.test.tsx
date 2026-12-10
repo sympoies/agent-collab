@@ -72,18 +72,24 @@ class StubResizeObserver {
   unobserve() {}
 }
 
-function Harness(props: { readonly pane: HTMLElement; readonly rows: readonly Row[] }) {
-  const pending = { current: null as string | null };
-  useFollowLatest(props.pane, "chat:topic", true, props.rows, pending, null);
+function Harness(props: {
+  readonly pane: HTMLElement;
+  readonly rows: readonly Row[];
+  readonly pending: { current: string | null };
+}) {
+  useFollowLatest(props.pane, "chat:topic", true, props.rows, props.pending, null);
   return null;
 }
 
 let container: HTMLElement;
 let root: Root;
+// The message a "jump" asked for by link; null when the pane opens at the newest message.
+let pending: { current: string | null };
 
 beforeEach(() => {
   globalThis.ResizeObserver = StubResizeObserver as unknown as typeof ResizeObserver;
   resizeCallback = null;
+  pending = { current: null };
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -99,7 +105,7 @@ afterEach(() => {
 
 function render(pane: HTMLElement, rows: readonly Row[]) {
   act(() => {
-    root.render(<Harness pane={pane} rows={rows} />);
+    root.render(<Harness pane={pane} rows={rows} pending={pending} />);
   });
 }
 
@@ -123,6 +129,25 @@ describe("useFollowLatest on a phone-sized pane", () => {
       resizeCallback?.();
     });
     expect(pane.element.scrollTop).toBe(1300);
+  });
+
+  it("keeps a jump to a message in the middle when newer content arrives", () => {
+    const pane = makePane();
+    pending.current = "msg-middle";
+    render(pane.element, [group(["2026-11-01T0900-b", "2026-11-20T0905-a"])]);
+    // The jump lands on the message it asked for, not at the bottom.
+    expect(pane.element.scrollTop).toBe(0);
+
+    // The reader is moved to the middle of the pane: a scroll down, not up.
+    pane.element.scrollTop = 200;
+    pane.element.dispatchEvent(new Event("scroll"));
+
+    // Newer content arrives below and the resize observer fires: the jump target must stay.
+    pane.scrollHeight = 1800;
+    act(() => {
+      resizeCallback?.();
+    });
+    expect(pane.element.scrollTop).toBe(200);
   });
 
   it("stops following when the reader scrolls up", () => {

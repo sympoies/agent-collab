@@ -113,7 +113,7 @@ export function useFollowLatest(
       } else {
         current.held = false;
         // Only the reader scrolling up leaves the bottom. A scroll event that comes from landing at
-        // the bottom can arrive after older messages were added below the view, which moves the
+        // the bottom can arrive after older messages were added above the view, which moves the
         // pane's bottom away from it without any reader action; that must not stop following.
         if (movedUp) current.following = false;
       }
@@ -191,7 +191,13 @@ export function useFollowLatest(
         // scroll event) after a list page that stopped it.
         current.following = true;
         current.held = false;
+      } else {
+        // A jump to a message keeps the reader there: growth below must not pull the view down.
+        current.following = false;
+        current.held = false;
       }
+      // Remember the offset the landing left, so the next scroll event compares against it.
+      current.scrollTop = element.scrollTop;
     } else if (first !== current.first || last !== current.last) {
       if (last !== current.last && current.following) {
         scrollTo(element, element.scrollHeight);
