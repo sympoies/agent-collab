@@ -345,4 +345,48 @@ describe("unread counters", () => {
       count: null,
     });
   });
+
+  it("bounds the unseen loaded ids when the index lists only part of them", () => {
+    // A topic never seen: every loaded id is unseen, and their number is the bound.
+    expect(
+      unreadOf(EMPTY_TOPIC_PREFERENCES, "api", { newestId: ID(3), ids, idsComplete: false }),
+    ).toEqual({ unread: true, count: null, atLeast: 3 });
+    // The seen marker predates the loaded window: the newer loaded ids are the bound.
+    expect(
+      unreadOf(prefs({ seen: { api: marker(ID(1)) } }), "api", {
+        newestId: ID(3),
+        ids: [ID(2), ID(3)],
+        idsComplete: false,
+      }),
+    ).toEqual({ unread: true, count: null, atLeast: 2 });
+    // The marker is covered by the loaded ids, so older messages were seen and the count is exact.
+    expect(
+      unreadOf(prefs({ seen: { api: marker(ID(1)) } }), "api", {
+        newestId: ID(3),
+        ids,
+        idsComplete: false,
+      }),
+    ).toEqual({ unread: true, count: 2 });
+  });
+
+  it("counts a hundred or more exactly, and bounds a hundred or more unseen loaded ids", () => {
+    // 120 distinct ids: the days of November, four ten-minute slots each.
+    const many = Array.from({ length: 120 }, (_, index) => {
+      const day = String((index % 30) + 1).padStart(2, "0");
+      const minute = String(10 + Math.floor(index / 30) * 10);
+      return `2026-11-${day}T09${minute}-alice-agent-api-01`;
+    });
+    // A complete index counts everything, past ninety-nine.
+    expect(
+      unreadOf(EMPTY_TOPIC_PREFERENCES, "api", { newestId: many.at(-1) ?? null, ids: many }),
+    ).toEqual({ unread: true, count: 120 });
+    // An incomplete index bounds the unseen loaded ids, past ninety-nine.
+    expect(
+      unreadOf(EMPTY_TOPIC_PREFERENCES, "api", {
+        newestId: many.at(-1) ?? null,
+        ids: many,
+        idsComplete: false,
+      }),
+    ).toEqual({ unread: true, count: null, atLeast: 120 });
+  });
 });

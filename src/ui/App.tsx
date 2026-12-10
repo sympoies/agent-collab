@@ -45,6 +45,7 @@ import {
   writeTopicPreferences,
   type TopicList as PreferenceList,
   type TopicPreferences,
+  type Unread,
 } from "../identity/topic-preferences";
 import { SourceError, type MessageSource } from "../source/types";
 import { FilesView, type AttachmentContext } from "./Attachments";
@@ -76,6 +77,7 @@ import { useFollowLatest, type DateLanding } from "./follow-latest";
 import { TopicList } from "./TopicList";
 import { TopicStateCue } from "./TopicStateCue";
 import { TopicPreferencesMenu, type TopicPreferenceFlags } from "./TopicPreferencesMenu";
+import { unreadBadgeText, unreadDescription } from "./unread-badge";
 import { AttentionView } from "./AttentionView";
 import { mergeRosterSnapshot, useMergedSnapshot } from "./merged-snapshot";
 import { mapLimit } from "../source/map-limit";
@@ -613,7 +615,7 @@ export function App({
     [topicLayout, topicList, topics],
   );
   const unreadCounts = useMemo(() => {
-    const counts = new Map<string, number | null>();
+    const counts = new Map<string, Unread>();
     const messages = snapshot.items.flatMap((item) =>
       item.kind === "message" ? [item.message] : [],
     );
@@ -623,7 +625,7 @@ export function App({
         : legacyUnreadDigest(messages, summary.name, !snapshot.hasOlder);
       if (digest === undefined || digest === null) continue;
       const unread = unreadOf(topicPreferences, summary.name, digest);
-      if (unread.unread) counts.set(summary.name, unread.count);
+      if (unread.unread) counts.set(summary.name, unread);
     }
     return counts;
   }, [availableTopics, digests, snapshot.hasOlder, snapshot.items, topicLayout, topicPreferences]);
@@ -1526,54 +1528,51 @@ export function App({
                     onSelect={openTopic}
                   />
                 ) : (
-                  visibleLegacyTopics.flatMap((summary) => [
-                    <button
-                      key={summary.topic}
-                      type="button"
-                      className="topic-entry-button"
-                      aria-pressed={view === "chat" && topic === summary.topic}
-                      aria-description={
-                        unreadCounts.has(summary.topic)
-                          ? unreadCounts.get(summary.topic) === null
-                            ? t("topic.unreadUnknown")
-                            : t("topic.unread", {
-                                count: unreadCounts.get(summary.topic) ?? 0,
-                              })
-                          : undefined
-                      }
-                      onClick={(event) => {
-                        pendingJump.current = null;
-                        setView("chat");
-                        setTopic(summary.topic);
-                        lastTopicButton.current = event.currentTarget;
-                        setMobileConversation(window.matchMedia("(max-width: 720px)").matches);
-                      }}
-                    >
-                      <span className="topic-name">
-                        {t("topic.label", { topic: summary.topic })}
-                      </span>
-                      <TopicStateCue flags={topicPreferenceFlags(summary.topic)} />
-                      <span className="count">{summary.count}</span>
-                      {unreadCounts.has(summary.topic) && (
-                        <span
-                          className="count"
-                          data-count={unreadCounts.get(summary.topic) ?? "•"}
-                          aria-hidden="true"
-                        />
-                      )}
-                      {summary.fresh > 0 && (
-                        <span className="fresh">{t("nav.fresh", { count: summary.fresh })}</span>
-                      )}
-                    </button>,
-                    <TopicPreferencesMenu
-                      key={`${summary.topic}:preferences`}
-                      topic={summary.topic}
-                      flags={topicPreferenceFlags(summary.topic)}
-                      onToggle={(list, on) => {
-                        changeTopicPreference(summary.topic, list, on);
-                      }}
-                    />,
-                  ])
+                  visibleLegacyTopics.flatMap((summary) => {
+                    const unread = unreadCounts.get(summary.topic);
+                    return [
+                      <button
+                        key={summary.topic}
+                        type="button"
+                        className="topic-entry-button"
+                        aria-pressed={view === "chat" && topic === summary.topic}
+                        aria-description={
+                          unread === undefined ? undefined : unreadDescription(unread, t)
+                        }
+                        onClick={(event) => {
+                          pendingJump.current = null;
+                          setView("chat");
+                          setTopic(summary.topic);
+                          lastTopicButton.current = event.currentTarget;
+                          setMobileConversation(window.matchMedia("(max-width: 720px)").matches);
+                        }}
+                      >
+                        <span className="topic-name">
+                          {t("topic.label", { topic: summary.topic })}
+                        </span>
+                        <TopicStateCue flags={topicPreferenceFlags(summary.topic)} />
+                        <span className="count">{summary.count}</span>
+                        {unread !== undefined && (
+                          <span
+                            className="count"
+                            data-count={unreadBadgeText(unread)}
+                            aria-hidden="true"
+                          />
+                        )}
+                        {summary.fresh > 0 && (
+                          <span className="fresh">{t("nav.fresh", { count: summary.fresh })}</span>
+                        )}
+                      </button>,
+                      <TopicPreferencesMenu
+                        key={`${summary.topic}:preferences`}
+                        topic={summary.topic}
+                        flags={topicPreferenceFlags(summary.topic)}
+                        onToggle={(list, on) => {
+                          changeTopicPreference(summary.topic, list, on);
+                        }}
+                      />,
+                    ];
+                  })
                 )}
                 {hiddenTopics.length > 0 && (
                   <details

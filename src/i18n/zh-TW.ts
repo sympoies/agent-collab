@@ -60,6 +60,8 @@ export const zhTW: Messages = {
   "topic.hiddenCount": "已隱藏（{count}）",
   "topic.unread": "{count} 則未讀",
   "topic.unreadUnknown": "有新訊息",
+  "topic.moreThan99Unread": "超過 99 則未讀",
+  "topic.atLeastUnread": "至少 {count} 則未讀",
   "heading.attention": "待關注",
   "attention.empty": "追蹤主題即可查看其中的近期訊息。",
   "attention.loading": "正在載入待關注項目…",

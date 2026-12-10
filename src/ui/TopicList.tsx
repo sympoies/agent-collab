@@ -1,11 +1,12 @@
 import { Fragment, useMemo, useState } from "react";
 
-import type { TopicList as PreferenceList } from "../identity/topic-preferences";
+import type { TopicList as PreferenceList, Unread } from "../identity/topic-preferences";
 import { visibleTopics } from "../loader/topic-activity";
 import type { TopicSummary } from "../message/topic-layout";
 import { useLocale } from "../i18n/LocaleProvider";
 import { TopicPreferencesMenu, type TopicPreferenceFlags } from "./TopicPreferencesMenu";
 import { TopicStateCue } from "./TopicStateCue";
+import { unreadBadgeText, unreadDescription } from "./unread-badge";
 
 interface TopicListProps {
   /** Sorted: pinned topics first (not built yet), then by recent activity, closed topics last. */
@@ -15,7 +16,7 @@ interface TopicListProps {
   /** Topics that remain visible even when their name and title do not match the query. */
   readonly pinnedTopics?: ReadonlySet<string>;
   readonly preferenceFlags?: (topic: string) => TopicPreferenceFlags;
-  readonly unreadCounts?: ReadonlyMap<string, number | null>;
+  readonly unreadCounts?: ReadonlyMap<string, Unread>;
   readonly onTogglePreference?: (topic: string, list: PreferenceList, on: boolean) => void;
   readonly onLoadAll: () => void;
   /** The topic that is open; it is listed even beyond the visible limit. */
@@ -80,45 +81,38 @@ export function TopicList({
   // A closed topic that is open stays in the list while its group is collapsed.
   const pulled = closedOpen ? undefined : closed.find((topic) => topic.name === selected);
 
-  const row = (topic: TopicSummary) => (
-    <Fragment key={topic.name}>
-      <button
-        type="button"
-        className={onTogglePreference === undefined ? undefined : "topic-entry-button"}
-        aria-pressed={pressed === topic.name}
-        aria-description={
-          unreadCounts?.has(topic.name) === true
-            ? unreadCounts.get(topic.name) === null
-              ? t("topic.unreadUnknown")
-              : t("topic.unread", { count: unreadCounts.get(topic.name) ?? 0 })
-            : undefined
-        }
-        title={topic.title ?? undefined}
-        onClick={(event) => {
-          onSelect(topic, event.currentTarget);
-        }}
-      >
-        <span className="topic-name">{t("topic.label", { topic: topic.name })}</span>
-        {preferenceFlags !== undefined && <TopicStateCue flags={preferenceFlags(topic.name)} />}
-        {unreadCounts?.has(topic.name) === true && (
-          <span
-            className="count"
-            data-count={unreadCounts.get(topic.name) ?? "•"}
-            aria-hidden="true"
+  const row = (topic: TopicSummary) => {
+    const unread = unreadCounts?.get(topic.name);
+    return (
+      <Fragment key={topic.name}>
+        <button
+          type="button"
+          className={onTogglePreference === undefined ? undefined : "topic-entry-button"}
+          aria-pressed={pressed === topic.name}
+          aria-description={unread === undefined ? undefined : unreadDescription(unread, t)}
+          title={topic.title ?? undefined}
+          onClick={(event) => {
+            onSelect(topic, event.currentTarget);
+          }}
+        >
+          <span className="topic-name">{t("topic.label", { topic: topic.name })}</span>
+          {preferenceFlags !== undefined && <TopicStateCue flags={preferenceFlags(topic.name)} />}
+          {unread !== undefined && (
+            <span className="count" data-count={unreadBadgeText(unread)} aria-hidden="true" />
+          )}
+        </button>
+        {onTogglePreference !== undefined && preferenceFlags !== undefined && (
+          <TopicPreferencesMenu
+            topic={topic.name}
+            flags={preferenceFlags(topic.name)}
+            onToggle={(list, on) => {
+              onTogglePreference(topic.name, list, on);
+            }}
           />
         )}
-      </button>
-      {onTogglePreference !== undefined && preferenceFlags !== undefined && (
-        <TopicPreferencesMenu
-          topic={topic.name}
-          flags={preferenceFlags(topic.name)}
-          onToggle={(list, on) => {
-            onTogglePreference(topic.name, list, on);
-          }}
-        />
-      )}
-    </Fragment>
-  );
+      </Fragment>
+    );
+  };
 
   return (
     <>
