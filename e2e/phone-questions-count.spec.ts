@@ -60,8 +60,13 @@ test.describe("the Questions count in the topic list", () => {
 
     await openViewer(page, 390);
     const phoneEntry = page.getByRole("button", { name: /^Questions/ });
-    // The phone list reads no topic until one is opened, so it must not claim "0 open".
-    await expect(phoneEntry).not.toContainText("0 open");
+    // The phone list reads no topic until one is opened, so it shows no count at all.
+    await expect(phoneEntry.locator(".count")).toHaveCount(0);
+
+    // A topic opened and left does not bring back a partial count.
+    await page.getByRole("button", { name: "#general", exact: true }).click();
+    await page.locator(".topic-bar").getByRole("button", { name: "Back to conversations" }).click();
+    await expect(phoneEntry.locator(".count")).toHaveCount(0);
 
     // Opening Questions reads the open topics; the list then shows the same count as desktop.
     await phoneEntry.click();
