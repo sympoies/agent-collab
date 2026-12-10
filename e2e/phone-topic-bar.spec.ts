@@ -452,6 +452,26 @@ test.describe("the phone topic bar @csp", () => {
     await expectOneLine(page);
   });
 
+  // "All conversations" is the longest title the bar shows; at 360px it must fit in every language.
+  const allTitles = { en, ja, "zh-TW": zhTW } as const;
+  for (const code of LOCALES) {
+    test(`the All title is not cut in ${LOCALE_NAMES[code]} at 360px @csp`, async ({ page }) => {
+      await page.addInitScript((locale) => {
+        localStorage.setItem("agent-collab-viewer.locale", locale);
+      }, code);
+      await page.route("**/hosted-snapshot.json", (route) =>
+        route.fulfill({ status: 200, contentType: "application/json", body: snapshot }),
+      );
+      await page.setViewportSize({ width: 360, height: 844 });
+      await page.goto("/");
+      await page.getByRole("button", { name: allTitles[code]["nav.all"], exact: true }).click();
+      const title = page.locator(".topic-bar h2");
+      await expect(title).toHaveText(allTitles[code]["heading.all"]);
+      const clipped = await title.evaluate((node) => node.scrollWidth > node.clientWidth + 1);
+      expect(clipped, `"${allTitles[code]["heading.all"]}" title is cut`).toBe(false);
+    });
+  }
+
   test("the back control is a proper touch target @csp", async ({ page }) => {
     await openTopic(page);
     const box = await barBack(page).boundingBox();
