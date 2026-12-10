@@ -8,7 +8,9 @@ import { join } from "node:path";
 
 import { expect, test, type Page } from "@playwright/test";
 
-import { en } from "../src/i18n/catalog";
+import { en, LOCALE_NAMES, LOCALES } from "../src/i18n/catalog";
+import { ja } from "../src/i18n/ja";
+import { zhTW } from "../src/i18n/zh-TW";
 import { messageText } from "../tests/support";
 
 const COUNT = 40;
@@ -45,11 +47,11 @@ const snapshot = JSON.stringify({
   ],
 });
 
-async function openTopic(page: Page, afterOtherPage = false) {
+async function openTopic(page: Page, afterOtherPage = false, width = 390) {
   await page.route("**/hosted-snapshot.json", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: snapshot }),
   );
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width, height: 844 });
   // A page of another origin before the viewer tells leaving the viewer from staying in it.
   if (afterOtherPage) await page.goto("data:text/html,<p>before</p>");
   await page.goto("/");
@@ -240,6 +242,7 @@ test.describe("the phone topic bar @csp", () => {
     const controls = [
       barBack(page),
       bar.locator("h2"),
+      bar.locator(".topic-menu summary"),
       bar.getByRole("button", { name: en["bar.refresh"] }),
       bar.locator(".identity-button"),
       bar.getByRole("button", { name: "More", exact: true }),
@@ -267,6 +270,53 @@ test.describe("the phone topic bar @csp", () => {
     await expect(page.locator(".bar .bar-actions")).toHaveCount(0);
   });
 
+  test("the one-row layout also fits at 360px @csp", async ({ page }) => {
+    await openTopic(page, false, 360);
+    await expectOneRow(page);
+  });
+
+  // Files and Questions have no topic menu on the phone, so their heading has the row beside back
+  // and the toolbar to itself. The heading stays on one line in every locale at 390px and 360px;
+  // where it is too long for the row, English "Questions" at 360px is cut with an ellipsis.
+  const catalogs = { en, ja, "zh-TW": zhTW } as const;
+  for (const code of LOCALES) {
+    for (const width of [390, 360]) {
+      test(`the Files and Questions headings are not cut in ${LOCALE_NAMES[code]} at ${String(width)}px @csp`, async ({
+        page,
+      }) => {
+        const messages = catalogs[code];
+        await page.addInitScript((locale) => {
+          localStorage.setItem("agent-collab-viewer.locale", locale);
+        }, code);
+        await page.route("**/hosted-snapshot.json", (route) =>
+          route.fulfill({ status: 200, contentType: "application/json", body: snapshot }),
+        );
+        await page.setViewportSize({ width, height: 844 });
+        await page.goto("/");
+        // The Questions button also carries its count, so only Files is matched exactly.
+        const views = [
+          { name: messages["nav.files"], exact: true },
+          { name: messages["nav.questions"], exact: false },
+        ];
+        for (const { name, exact } of views) {
+          await page.getByRole("button", { name, exact }).click();
+          const heading = page.locator(".conversation h2");
+          await expect(heading).toBeVisible();
+          const { height, fontSize, clipped, ellipsis } = await heading.evaluate((node) => ({
+            height: node.getBoundingClientRect().height,
+            fontSize: parseFloat(getComputedStyle(node).fontSize),
+            clipped: node.scrollWidth > node.clientWidth + 1,
+            ellipsis: getComputedStyle(node).textOverflow === "ellipsis",
+          }));
+          expect(height, `"${name}" heading wraps`).toBeLessThanOrEqual(fontSize * 1.7);
+          // A heading that does not fit beside the toolbar is cut with an ellipsis, on one line.
+          expect(!clipped || ellipsis, `"${name}" heading is cut without an ellipsis`).toBe(true);
+          await page.getByRole("button", { name: messages["nav.back"] }).click();
+        }
+      });
+    }
+  }
+
   test("a long topic name keeps one row and the toolbar stays on screen @csp", async ({ page }) => {
     await openTopic(page);
     await barBack(page).click();
@@ -284,6 +334,29 @@ test.describe("the phone topic bar @csp", () => {
     await expect(page.locator("#profile-panel")).toBeHidden();
     await page.locator(".topic-bar").getByRole("button", { name: "More", exact: true }).click();
     await expect(page.locator(".topic-bar").getByRole("menuitem").first()).toBeVisible();
+  });
+
+  test("focus moves to the matching toolbar control when the width crosses 720px @csp", async ({
+    page,
+  }) => {
+    await openTopic(page);
+    // Open More and focus its first item, then widen: the menu closes, the toolbar moves into the
+    // header, and focus must land on the identity button rather than on the page body.
+    await page.locator(".topic-bar").getByRole("button", { name: "More", exact: true }).click();
+    await expect(page.locator(".topic-bar").getByRole("menuitem").first()).toBeVisible();
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await expect(page.locator(".bar .identity-button")).toBeFocused();
+    // Narrowing again keeps focus on the identity button, the control the user last had.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.locator(".topic-bar .identity-button")).toBeFocused();
+  });
+
+  test("focus stays on Refresh when the width crosses 720px @csp", async ({ page }) => {
+    await openTopic(page);
+    const refresh = page.locator(".topic-bar .bar-actions > :first-child");
+    await refresh.focus();
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await expect(page.locator(".bar .bar-actions > :first-child")).toBeFocused();
   });
 
   test("a wide screen keeps the global header and the status line above the range @csp", async ({
