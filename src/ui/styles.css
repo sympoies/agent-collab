@@ -1767,6 +1767,24 @@ span.chip {
     padding-inline: 12px;
   }
 
+  /* At 360px the title has about 68px less room than the English "All conversations" needs at the
+     heading size. The bar's gaps and side padding tighten and the title drops to the small text
+     size, which fits. The copy is unchanged. */
+  @media (max-width: 379px) {
+    .topic-bar {
+      gap: 4px;
+      padding-inline: 4px;
+    }
+
+    .topic-bar .bar-actions {
+      gap: 4px;
+    }
+
+    .topic-bar h2 {
+      font-size: var(--font-small);
+    }
+  }
+
   .topic-menu {
     flex: none;
   }
