@@ -313,10 +313,24 @@ test.describe("topic list navigation", () => {
           expect(requests.some((path) => path === "/git/blobs/message:archive")).toBe(false);
           await page.keyboard.press("Enter");
 
-          // A long name wraps inside its row: nothing is clipped or pushes the page sideways.
+          // Desktop: the long name stays on one line, cut with an ellipsis, and the row is as tall
+          // as a short-name row. The phone keeps its wrap: nothing is clipped without an ellipsis
+          // and nothing pushes the page sideways.
           const longTopic = list.getByRole("button", { name: `#${LONG_TOPIC}`, exact: true });
           const heights = await Promise.all([rows.first().boundingBox(), longTopic.boundingBox()]);
-          expect(heights[1]?.height ?? 0).toBeGreaterThan(heights[0]?.height ?? 0);
+          if (width === 1280) {
+            expect(
+              Math.abs((heights[1]?.height ?? 0) - (heights[0]?.height ?? 0)),
+            ).toBeLessThanOrEqual(1);
+            expect(
+              await longTopic.locator(".topic-name").evaluate((node) => ({
+                overflow: getComputedStyle(node).textOverflow,
+                clipped: node.scrollWidth > node.clientWidth,
+              })),
+            ).toEqual({ overflow: "ellipsis", clipped: true });
+          } else {
+            expect(heights[1]?.height ?? 0).toBeGreaterThan(heights[0]?.height ?? 0);
+          }
           expect(
             await longTopic.evaluate((button) => button.scrollWidth <= button.clientWidth),
           ).toBe(true);

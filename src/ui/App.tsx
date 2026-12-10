@@ -1546,6 +1546,7 @@ export function App({
                         aria-description={
                           unread === undefined ? undefined : unreadDescription(unread, t)
                         }
+                        title={t("topic.label", { topic: summary.topic })}
                         onClick={(event) => {
                           pendingJump.current = null;
                           setView("chat");
