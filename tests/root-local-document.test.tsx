@@ -86,6 +86,7 @@ describe("the main page and the local folder document", () => {
   async function render(
     memory: FolderMemory,
     openLocalFolder: (() => Promise<LocalFolderOpen>) | null,
+    hosted?: () => FixtureSource,
   ): Promise<HTMLElement> {
     const storage = { getItem: () => null, setItem: () => undefined };
     const host = document.createElement("div");
@@ -104,6 +105,7 @@ describe("the main page and the local folder document", () => {
             openLocalFolder={openLocalFolder}
             folderMemory={memory}
             navigate={navigate}
+            {...(hosted === undefined ? {} : { createHostedSource: hosted })}
           />
         </ThemeProvider>,
       );
@@ -198,4 +200,32 @@ describe("the main page and the local folder document", () => {
     expect(navigate).not.toHaveBeenCalled();
     expect(host.textContent).toContain("Permission to read demo was not granted.");
   });
+
+  it("clears the last-view mark when another viewer replaces the folder", async () => {
+    const { memory, calls } = memoryWith({ name: "my-clone", active: true, permission: "granted" });
+    const host = await render(memory, null, () => new FixtureSource(files));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(host.querySelector("h1")?.textContent).toBe("Collaboration snapshot");
+    expect(calls.marks.at(-1)).toEqual([false, null]);
+  });
+
+  it("opens the snapshot without waiting for a folder store that never answers", async () => {
+    const never: FolderMemory = {
+      load: () => new Promise(() => undefined),
+      save: () => Promise.resolve(),
+      setActive: () => Promise.resolve(),
+      forget: () => Promise.resolve(false),
+    };
+    const host = await render(never, null, () => new FixtureSource(files));
+    // The page waits about two seconds for the store, then opens the snapshot.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 2300));
+      for (let round = 0; round < 6; round += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    });
+    expect(host.querySelector("h1")?.textContent).toBe("Collaboration snapshot");
+  }, 8000);
 });
