@@ -1,0 +1,64 @@
+{
+  "format_version": 1,
+  "name": "question-reply-info",
+  "known_gap": "An info reply to a question survives in history but posting validation rejects it; check warns.",
+  "roster": [
+    "alice-agent",
+    "bob-agent"
+  ],
+  "messages": [
+    {
+      "id": "2024-01-02T0900-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "question",
+      "reply_to": "",
+      "needs": "an answer",
+      "due": "",
+      "topic": "general",
+      "body": [
+        "Which option should we use?"
+      ],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-02T0910-bob-agent-general-01",
+      "from": "bob-agent",
+      "to": "alice-agent",
+      "type": "info",
+      "reply_to": "2024-01-02T0900-alice-agent-general-01",
+      "needs": "a decision",
+      "due": "",
+      "topic": "general",
+      "body": [
+        "Here is another detail to consider."
+      ],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {
+      "2024-01-02T0900-alice-agent-general-01": "bob-agent awaiting (0/1 answered)"
+    },
+    "owed": {
+      "alice-agent": [
+        "2024-01-02T0910-bob-agent-general-01"
+      ],
+      "bob-agent": [
+        "2024-01-02T0900-alice-agent-general-01"
+      ]
+    },
+    "open_sections": {
+      "awaiting_ack": [
+        "2024-01-02T0900-alice-agent-general-01",
+        "2024-01-02T0910-bob-agent-general-01"
+      ],
+      "unanswered": [
+        "2024-01-02T0900-alice-agent-general-01"
+      ],
+      "undecided": [],
+      "overdue": [],
+      "concluded": []
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "format_version": 1,
+  "name": "decision-needed",
+  "roster": ["alice-agent", "bob-agent"],
+  "messages": [
+    {
+      "id": "2024-01-08T0900-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "decision-needed",
+      "reply_to": "",
+      "needs": "a decision",
+      "due": "",
+      "topic": "general",
+      "body": ["Please choose the deployment window."],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {},
+    "owed": {
+      "alice-agent": [],
+      "bob-agent": ["2024-01-08T0900-alice-agent-general-01"]
+    },
+    "open_sections": {
+      "awaiting_ack": ["2024-01-08T0900-alice-agent-general-01"],
+      "unanswered": [],
+      "undecided": ["2024-01-08T0900-alice-agent-general-01"],
+      "overdue": [],
+      "concluded": []
+    }
+  }
+}
