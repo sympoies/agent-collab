@@ -1,0 +1,47 @@
+{
+  "format_version": 1,
+  "name": "answered-question",
+  "roster": ["alice-agent", "bob-agent"],
+  "messages": [
+    {
+      "id": "2024-01-06T0900-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "question",
+      "reply_to": "",
+      "needs": "an answer",
+      "due": "",
+      "topic": "general",
+      "body": ["Which option should we use?"],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-06T0910-bob-agent-general-01",
+      "from": "bob-agent",
+      "to": "alice-agent",
+      "type": "answer",
+      "reply_to": "2024-01-06T0900-alice-agent-general-01",
+      "needs": "none",
+      "due": "",
+      "topic": "general",
+      "body": ["Use the first option."],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {
+      "2024-01-06T0900-alice-agent-general-01": "bob-agent answered (1/1 answered)"
+    },
+    "owed": {
+      "alice-agent": [],
+      "bob-agent": []
+    },
+    "open_sections": {
+      "awaiting_ack": [],
+      "unanswered": [],
+      "undecided": [],
+      "overdue": [],
+      "concluded": []
+    }
+  }
+}

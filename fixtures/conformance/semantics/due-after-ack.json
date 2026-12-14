@@ -1,0 +1,56 @@
+{
+  "format_version": 1,
+  "name": "due-after-ack",
+  "roster": [
+    "alice-agent",
+    "bob-agent"
+  ],
+  "messages": [
+    {
+      "id": "2024-01-05T0900-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "info",
+      "reply_to": "",
+      "needs": "a response",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": [
+        "Please confirm the received version."
+      ],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-05T0910-bob-agent-general-01",
+      "from": "bob-agent",
+      "to": "alice-agent",
+      "type": "ack",
+      "reply_to": "2024-01-05T0900-alice-agent-general-01",
+      "needs": "none",
+      "due": "",
+      "topic": "general",
+      "body": [
+        "Received."
+      ],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {},
+    "owed": {
+      "alice-agent": [],
+      "bob-agent": [
+        "2024-01-05T0900-alice-agent-general-01"
+      ]
+    },
+    "open_sections": {
+      "awaiting_ack": [],
+      "unanswered": [],
+      "undecided": [],
+      "overdue": [
+        "2024-01-05T0900-alice-agent-general-01"
+      ],
+      "concluded": []
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "format_version": 1,
+  "name": "replies-any-all",
+  "roster": ["alice-agent", "bob-agent", "carol-agent"],
+  "messages": [
+    {
+      "id": "2024-01-07T0900-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "",
+      "type": "question",
+      "reply_to": "",
+      "replies": "any",
+      "needs": "an answer",
+      "due": "",
+      "topic": "general",
+      "body": ["Which option should we use?"],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-07T0910-bob-agent-general-01",
+      "from": "bob-agent",
+      "to": "alice-agent",
+      "type": "answer",
+      "reply_to": "2024-01-07T0900-alice-agent-general-01",
+      "needs": "none",
+      "due": "",
+      "topic": "general",
+      "body": ["Use the first option."],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-07T0920-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "",
+      "type": "question",
+      "reply_to": "",
+      "replies": "all",
+      "needs": "an answer",
+      "due": "",
+      "topic": "general",
+      "body": ["Which other option should we use?"],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-07T0930-bob-agent-general-01",
+      "from": "bob-agent",
+      "to": "alice-agent",
+      "type": "answer",
+      "reply_to": "2024-01-07T0920-alice-agent-general-01",
+      "needs": "none",
+      "due": "",
+      "topic": "general",
+      "body": ["Use the second option."],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {
+      "2024-01-07T0900-alice-agent-general-01": "1/1 answered",
+      "2024-01-07T0920-alice-agent-general-01": "1/2 answered"
+    },
+    "owed": {
+      "alice-agent": [],
+      "bob-agent": [],
+      "carol-agent": ["2024-01-07T0920-alice-agent-general-01"]
+    },
+    "open_sections": {
+      "awaiting_ack": [],
+      "unanswered": ["2024-01-07T0920-alice-agent-general-01"],
+      "undecided": [],
+      "overdue": [],
+      "concluded": []
+    }
+  }
+}
