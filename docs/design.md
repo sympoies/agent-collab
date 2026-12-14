@@ -749,6 +749,18 @@ Two different secrets with different purposes:
     the value or a fragment of it.
   - The production build carries a Content Security Policy:
     `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:; connect-src 'self' https:`.
+    The build has two documents, and each HTML file carries its own policy
+    (`scripts/verify-base-build.js` asserts the exact text of both). The sources
+    page (`/`) keeps the policy above. The local folder document (`local/`) reads
+    a folder the reader picked and nothing else; its policy allows no connection:
+    `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:; connect-src 'none'`. Its meta tag is the first element of `<head>`, before any
+    script, so the policy is in force before the app runs. The local document
+    holds the folder picker, the remembered folder handle and the folder's
+    messages; the sources page only picks or remembers a folder and then moves
+    the reader to the local document. The meta policy cannot change at runtime
+    and cannot set `frame-ancestors`. It does not block top-level navigation,
+    `window.open`, or WebRTC, so the claim is limited to the local document's own
+    scripted network requests; see `docs/design/local-source.md`.
     `img-src` allows only same-origin images and the `blob:` URLs of image
     previews; no remote image is ever loaded. A blob URL is created only from
     bytes fetched through the message source (`MessageSource.readBytes`) for a

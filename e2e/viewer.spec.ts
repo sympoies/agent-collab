@@ -1121,7 +1121,7 @@ test("keyboard focus, topic filtering, reduced motion, and unavailable storage w
   const appModuleGate = new Promise<void>((resolveAppModule) => {
     releaseAppModule = resolveAppModule;
   });
-  await preferencePage.route("**/assets/index-*.js", async (route) => {
+  await preferencePage.route("**/assets/main-*.js", async (route) => {
     appModuleRequested();
     await appModuleGate;
     await route.continue();
@@ -2413,6 +2413,21 @@ function cloneMessage(id: string, from: string, body: string): string {
  * path (feature detection, picker, source, polling) runs without a native dialog. The page can
  * change the clone through window.fakeClone, like a background `git pull` would.
  */
+/**
+ * Picks a folder from the main page, which moves the reader to the local folder document. The
+ * folder screen there asks once more unless the browser remembered the folder and opens it.
+ */
+async function openLocalFolderFromSources(page: Page, label = "Open local folder") {
+  await page.getByRole("button", { name: label }).click();
+  await page.waitForURL(/\/local\/$/);
+  const choose = page.getByRole("button", { name: label, exact: true });
+  await expect(
+    choose.or(page.getByRole("heading", { name: /^Local folder/ })).first(),
+  ).toBeVisible();
+  // A folder the browser remembered may open by itself while the button is still on screen.
+  if (await choose.isVisible()) await choose.click({ timeout: 2000 }).catch(() => undefined);
+}
+
 async function installFakeFolder(
   page: Page,
   options: {
@@ -2543,13 +2558,14 @@ for (const view of [
     });
     await page.goto("/");
     await expect(page.locator("html")).toHaveAttribute("data-theme", view.theme);
-    await page.getByRole("button", { name: "Open local folder (experimental)" }).click();
+    await openLocalFolderFromSources(page);
 
     await expect(page.getByRole("heading", { name: "Local folder: demo-clone" })).toBeVisible();
     if (view.size.width < 721) await page.getByRole("button", { name: /^#api/ }).click();
     await expect(page.getByText("The first message from the local clone.")).toBeVisible();
     const indicator = page.locator(".source-indicator");
-    await expect(indicator).toContainText("Local folder · experimental");
+    await expect(indicator).toContainText("Local folder");
+    await expect(indicator).not.toContainText("experimental");
     await expect(indicator.locator(".last-changed")).toHaveText(
       /^Last change seen (just now|1 minute ago|\d+ minutes ago) · alice-agent$/,
     );
@@ -2930,9 +2946,12 @@ test("a browser without a folder picker gets an explanation instead of a broken 
   await installFakeFolder(page, { picker: "missing" });
   await page.goto("/");
   await expect(page.getByText(catalogsByLocale.en["welcome.localUnsupported"])).toBeVisible();
+  await page.getByRole("button", { name: "Open local folder" }).click();
+  await page.waitForURL(/\/local\/$/);
   await expect(
     page.getByRole("button", { name: catalogsByLocale.en["welcome.openLocalFiles"] }),
   ).toBeVisible();
+  await page.goto("/");
   await page.getByRole("button", { name: "Open another repository" }).click();
   await page.getByRole("button", { name: "Open offline demo" }).click();
   await expect(page.getByRole("button", { name: "Local folder", exact: true })).toBeVisible();
@@ -2950,7 +2969,7 @@ for (const locale of ["en", "ja", "zh-TW"] as const) {
     expect(["chromium", "webkit"]).toContain(browserName);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.addInitScript(() => Reflect.deleteProperty(window, "showDirectoryPicker"));
-    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await page.goto("/local/", { waitUntil: "domcontentloaded" });
     const requests: string[] = [];
     page.on("request", (request) => requests.push(request.url()));
     const input = page.locator('input[type="file"][webkitdirectory]');
@@ -3035,7 +3054,7 @@ test("a topic folder snapshot keeps questions visible when WebKit omits the mark
   test.setTimeout(60_000);
   expect(["chromium", "webkit"]).toContain(browserName);
   await page.addInitScript(() => Reflect.deleteProperty(window, "showDirectoryPicker"));
-  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.goto("/local/", { waitUntil: "domcontentloaded" });
   const requests: string[] = [];
   page.on("request", (request) => requests.push(request.url()));
   const input = page.locator('input[type="file"][webkitdirectory]');
@@ -3099,7 +3118,7 @@ test("cancelling the picker, choosing a non-clone folder and revoked permission 
 }) => {
   await installFakeFolder(page, { picker: "cancels" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open local folder (experimental)" }).click();
+  await page.getByRole("button", { name: "Open local folder" }).click();
   await expect(page.getByRole("alert")).toHaveText(
     "No folder selected, or the browser does not allow this folder.",
   );
@@ -3108,14 +3127,14 @@ test("cancelling the picker, choosing a non-clone folder and revoked permission 
   const other = await page.context().newPage();
   await installFakeFolder(other, { picker: "not-a-clone" });
   await other.goto("/");
-  await other.getByRole("button", { name: "Open local folder (experimental)" }).click();
+  await openLocalFolderFromSources(other);
   await expect(other.getByRole("alert")).toContainText("not a collaboration clone");
 
   const revoked = await page.context().newPage();
   await revoked.clock.install({ time: new Date() });
   await installFakeFolder(revoked, { picker: "works" });
   await revoked.goto("/");
-  await revoked.getByRole("button", { name: "Open local folder (experimental)" }).click();
+  await openLocalFolderFromSources(revoked);
   await expect(revoked.getByText("The first message from the local clone.")).toBeVisible();
   await revoked.evaluate(() => {
     (
@@ -3740,7 +3759,6 @@ test("a jump in the monthly layout lists one month folder and reads one page", a
 
 // "@csp" also puts these in the WebKit project (see playwright.config.ts).
 for (const code of LOCALES) {
-  const messages = catalogsByLocale[code];
   for (const view of [
     { label: "desktop", size: { width: 1280, height: 800 } },
     { label: "phone", size: { width: 390, height: 844 } },
@@ -3754,7 +3772,7 @@ for (const code of LOCALES) {
       }, code);
       await installFakeFolder(page, { picker: "works" });
       await page.goto("/");
-      await page.getByRole("button", { name: messages["welcome.openLocal"] }).click();
+      await openLocalFolderFromSources(page, catalogsByLocale[code]["welcome.openLocal"]);
       const last = page.locator(".source-indicator .last-changed");
       await expect(last).toContainText("alice-agent");
       await expect(last).toContainText(" · ");
@@ -3773,7 +3791,7 @@ test("a topic-layout local folder shows a message added under a topic after Refr
   await page.clock.install({ time: new Date() });
   await installFakeFolder(page, { picker: "works", layout: "topic" });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open local folder (experimental)" }).click();
+  await openLocalFolderFromSources(page);
   // All is the first view and holds every topic's messages; the topic is then chosen.
   await expect(page.getByText("The first message from the local clone.")).toBeVisible();
   await page.getByRole("button", { name: "#api", exact: true }).click();

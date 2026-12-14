@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { useT } from "../../i18n/LocaleProvider";
 import { personSlot, type People } from "../people";
@@ -165,7 +165,7 @@ export function SharedLink({
 }: {
   readonly href: string;
   readonly children: ReactNode;
-  readonly onClick?: () => void;
+  readonly onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
     <a className="shared-link" href={href} onClick={onClick}>

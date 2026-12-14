@@ -25,7 +25,7 @@ describe("DataSources", () => {
   function props(over: Partial<DataSourcesProps> = {}): DataSourcesProps {
     return {
       hosted: null,
-      local: { pickFolder: null, pickFiles: null, message: null, remembered: null },
+      local: { pickFolder: () => undefined, unsupported: false, message: null, remembered: null },
       onLiveDemo: () => undefined,
       onOfflineDemo: () => undefined,
       ...over,
@@ -67,7 +67,7 @@ describe("DataSources", () => {
     const host = mount(
       props({
         hosted,
-        local: { pickFolder, pickFiles: null, message: null, remembered: null },
+        local: { pickFolder, unsupported: false, message: null, remembered: null },
         onLiveDemo,
         onOfflineDemo,
       }),
@@ -80,7 +80,7 @@ describe("DataSources", () => {
       "Offline demo",
     ]);
     await click(button(host, "Open the snapshot"));
-    await click(button(host, "Open local folder (experimental)"));
+    await click(button(host, "Open local folder"));
     await click(button(host, "Open live demo"));
     await click(button(host, "Open offline demo"));
     expect(hosted).toHaveBeenCalledOnce();
@@ -96,23 +96,21 @@ describe("DataSources", () => {
     expect(host.textContent).not.toContain("Snapshot served with this page");
   });
 
-  it("offers the file chooser, or says the browser cannot open folders", () => {
-    const files = mount(
-      props({
-        local: { pickFolder: null, pickFiles: () => undefined, message: null, remembered: null },
-      }),
-    );
-    expect(button(files, "Choose local folder from files")).toBeDefined();
-    expect(files.querySelector(".local-unsupported")?.textContent).toContain(
-      "Choose local folder from files",
-    );
+  it("offers the folder action, and says when the browser has no folder picker", () => {
+    const picker = mount(props());
+    expect(button(picker, "Open local folder")).toBeDefined();
+    expect(picker.querySelector(".local-unsupported")).toBeNull();
     act(() => {
       mounted?.unmount();
     });
     document.body.replaceChildren();
-    const none = mount(props());
-    expect(none.querySelector(".local-unsupported")).not.toBeNull();
-    expect(button(none, "Open local folder (experimental)")).toBeUndefined();
+    const none = mount(
+      props({
+        local: { pickFolder: () => undefined, unsupported: true, message: null, remembered: null },
+      }),
+    );
+    expect(none.querySelector(".local-unsupported")?.textContent).toContain("folder picker");
+    expect(button(none, "Open local folder")).toBeDefined();
   });
 
   it("shows why a folder failed and the remembered folder inside the local folder card", () => {
@@ -120,7 +118,7 @@ describe("DataSources", () => {
       props({
         local: {
           pickFolder: () => undefined,
-          pickFiles: null,
+          unsupported: false,
           message: { key: "local.notClone" },
           remembered: <p className="remembered-marker">Remembered clone</p>,
         },

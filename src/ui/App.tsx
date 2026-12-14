@@ -93,8 +93,6 @@ export interface SourceIndicator {
   readonly label: MessageKey;
   /** The action that returns to a source that cannot be refreshed live. */
   readonly actionLabel?: MessageKey;
-  /** Shown as experimental until the source is released. */
-  readonly experimental: boolean;
   /**
    * The data is a copy made at a time, not the source's current state: when it was generated, and
    * when it was last fetched successfully. Both can change without the data changing.
@@ -1275,10 +1273,7 @@ export function App({
         </h1>
         {source !== undefined && (
           <p className="source-indicator">
-            <span className="source-label">
-              {t(source.label)}
-              {source.experimental && ` · ${t("source.experimental")}`}
-            </span>
+            <span className="source-label">{t(source.label)}</span>
             {source.pointInTime !== undefined ? (
               <SnapshotTimes
                 generatedAt={source.pointInTime.generatedAt()}

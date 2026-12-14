@@ -23,10 +23,10 @@ export const en = {
   "welcome.openLiveDemo": "Open live demo",
   "welcome.openSaved": "Open saved repository",
   "welcome.openAnother": "Open another repository",
-  "welcome.openLocal": "Open local folder (experimental)",
+  "welcome.openLocal": "Open local folder",
   "welcome.openLocalFiles": "Choose local folder from files",
   "welcome.localUnsupported":
-    "This browser cannot open folder handles. Use “Choose local folder from files” above to open a snapshot; choose the folder again after a git pull to see updates.",
+    "This browser cannot open a folder picker. The local folder page lets you choose a folder from files; choose it again after a git pull to see updates.",
   "welcome.localDrop": "You can also drop a folder here where your browser supports it.",
   "bar.refresh": "Refresh",
   "bar.viewingAs": "Viewing as",
@@ -115,7 +115,6 @@ export const en = {
   "app.hostedTitle": "Collaboration snapshot",
   "app.liveDemoTitle": "Live demo",
   "app.demoTitle": "Demo repository",
-  "source.experimental": "experimental",
   "source.lastChange": "Last change seen {time}",
   "source.noChange": "No file changes seen yet",
   "source.lastChangeBy": "Last change seen {time} · {name}",
@@ -150,6 +149,7 @@ export const en = {
     "The live demo refreshes every five minutes. Wait for the next check before refreshing again.",
   "refresh.busy": "A request is already running or waiting for the rate limit reset.",
   "local.noFolder": "No folder selected, or the browser does not allow this folder.",
+  "local.backToSources": "Other sources",
   "local.blocked": "The browser blocked folder access for this page.",
   "local.tooLarge": "This folder is too large to read. Choose the clone folder itself.",
   "local.notClone":
