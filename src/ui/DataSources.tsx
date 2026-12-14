@@ -12,10 +12,10 @@ export interface DataSourcesProps {
   /** Opens the snapshot this deployment serves; null when it serves none. */
   readonly hosted: (() => void) | null;
   readonly local: {
-    /** The browser's folder picker; null where the browser has none. */
-    readonly pickFolder: (() => void) | null;
-    /** The file chooser fallback; null where it is not offered. */
-    readonly pickFiles: (() => void) | null;
+    /** Picks a folder, or opens the local folder document, which offers a choice of files. */
+    readonly pickFolder: () => void;
+    /** The browser has no folder picker; the local folder document then chooses from files. */
+    readonly unsupported: boolean;
     /** Why the last folder could not be opened. */
     readonly message: MessageRef | null;
     /** The remembered folder's Reopen and Forget. */
@@ -49,17 +49,10 @@ export function DataSources(props: DataSourcesProps) {
         <SharedCard className="source-card">
           <h3>{t("sources.localTitle")}</h3>
           <p className="note">{t("sources.localText")}</p>
-          {local.pickFolder !== null && (
-            <button type="button" onClick={local.pickFolder}>
-              {t("welcome.openLocal")}
-            </button>
-          )}
-          {local.pickFolder === null && local.pickFiles !== null && (
-            <button type="button" onClick={local.pickFiles}>
-              {t("welcome.openLocalFiles")}
-            </button>
-          )}
-          {local.pickFolder === null && (
+          <button type="button" onClick={local.pickFolder}>
+            {t("welcome.openLocal")}
+          </button>
+          {local.unsupported && (
             <p className="local-unsupported note">{t("welcome.localUnsupported")}</p>
           )}
           {local.message !== null && (

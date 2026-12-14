@@ -22,6 +22,21 @@ const MESSAGE = [
 
 test.skip(({ browserName }) => browserName !== "chromium", "needs the File System Access API");
 
+/**
+ * Picks a folder from the main page, which moves the reader to the local folder document. The
+ * folder screen there asks once more unless the browser remembered the folder and opens it.
+ */
+async function openLocalFolderFromSources(page: Page) {
+  await page.getByRole("button", { name: "Open local folder" }).click();
+  await page.waitForURL(/\/local\/$/);
+  const choose = page.getByRole("button", { name: "Open local folder", exact: true });
+  await expect(
+    choose.or(page.getByRole("heading", { name: /^Local folder/ })).first(),
+  ).toBeVisible();
+  // A folder the browser remembered may open by itself while the button is still on screen.
+  if (await choose.isVisible()) await choose.click({ timeout: 2000 }).catch(() => undefined);
+}
+
 async function installPicker(page: Page) {
   await page.addInitScript(
     ({ marker, message }) => {
@@ -102,7 +117,7 @@ test("Viewing as lists a local topic roster before opening a topic and remembers
   await page.setViewportSize({ width: 390, height: 844 });
   await installTopicPicker(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Open local folder (experimental)" }).click();
+  await openLocalFolderFromSources(page);
   await expect(page.getByRole("button", { name: "#api", exact: true })).toBeVisible();
   await expect(page.getByText("The topic message remains unopened.")).toHaveCount(0);
 
@@ -127,7 +142,7 @@ test("Viewing as lists a local topic roster before opening a topic and remembers
 test("a reload returns to the local folder and the person chosen in it", async ({ page }) => {
   await installPicker(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Open local folder (experimental)" }).click();
+  await openLocalFolderFromSources(page);
   await expect(page.getByText("The first message from the local clone.")).toBeVisible();
   await page.locator(".bar-actions .identity-button").click();
   const panel = page.getByRole("region", { name: "Profile & colors" });
@@ -146,9 +161,11 @@ test("a reload returns to the local folder and the person chosen in it", async (
 test("after leaving the folder a reload offers Reopen, and Forget removes it", async ({ page }) => {
   await installPicker(page);
   await page.goto("/");
-  await page.getByRole("button", { name: "Open local folder (experimental)" }).click();
+  await openLocalFolderFromSources(page);
   await expect(page.getByText("The first message from the local clone.")).toBeVisible();
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForURL(/\/$/);
+  await page.getByRole("button", { name: "Open another repository" }).click();
   await page.getByRole("button", { name: "Open offline demo" }).click();
   await expect(page.locator("h1")).toHaveText("Demo repository");
 
@@ -166,6 +183,8 @@ test("after leaving the folder a reload offers Reopen, and Forget removes it", a
 
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.getByRole("button", { name: "Settings" }).click();
+  await page.waitForURL(/\/$/);
+  await page.getByRole("button", { name: "Open another repository" }).click();
   await page.getByRole("button", { name: "Open offline demo" }).click();
   // The demo must be on screen (so the folder is no longer the last viewer) before the reload.
   await expect(page.locator("h1")).toHaveText("Demo repository");

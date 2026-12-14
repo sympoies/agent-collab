@@ -3,19 +3,22 @@ import { formatDateTime } from "../src/i18n/translate";
 
 import { act } from "react";
 import { createRoot, type Root as ReactRoot } from "react-dom/client";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MemoryStore } from "../src/credentials/store";
+import type { RecordStore } from "../src/credentials/store";
+import { folderMemory } from "../src/source/folder-memory";
 import { FixtureSource } from "../src/source/fixture";
 import { FileListFolderSource } from "../src/source/file-list-folder";
+import type { LocalFolderOpen, LocalFolderSelection } from "../src/source/local-folder-open";
 import { SourceError } from "../src/source/types";
-import { Root, type LocalFolderOpen, type LocalFolderSelection } from "../src/ui/Root";
+import { LocalRoot } from "../src/ui/LocalRoot";
 import { ThemeProvider } from "../src/ui/ThemeProvider";
 import { flat, MARKER, messageText } from "./support";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const ID = "2026-10-01T0901-alice-agent-api-01";
+const SOURCES = "/";
 
 function folder(
   when: () => Date | null,
@@ -29,8 +32,28 @@ function folder(
   return source;
 }
 
-describe("Root with a local folder", () => {
+function recordStore(): RecordStore {
+  const values = new Map<string, unknown>();
+  return {
+    get: (key) => Promise.resolve(values.get(key)),
+    put: (key, value) => {
+      values.set(key, value);
+      return Promise.resolve();
+    },
+    delete: (key) => {
+      values.delete(key);
+      return Promise.resolve();
+    },
+  };
+}
+
+describe("the local folder document", () => {
   let mounted: { host: HTMLElement; root: ReactRoot } | null = null;
+  const navigate = vi.fn<(url: string) => void>();
+
+  beforeEach(() => {
+    navigate.mockClear();
+  });
 
   afterEach(() => {
     if (mounted !== null) {
@@ -50,7 +73,8 @@ describe("Root with a local folder", () => {
       getItem(key: string): string | null;
       setItem(key: string, value: string): void;
     } = { getItem: () => null, setItem: () => undefined },
-    openLocalFileList?: (selection: LocalFolderSelection) => Promise<LocalFolderOpen>,
+    openLocalFileList: (selection: LocalFolderSelection) => Promise<LocalFolderOpen> = () =>
+      Promise.reject(new Error("no file list in this test")),
   ): Promise<HTMLElement> {
     const host = document.createElement("div");
     document.body.append(host);
@@ -59,14 +83,13 @@ describe("Root with a local folder", () => {
     await act(async () => {
       root.render(
         <ThemeProvider storage={storage}>
-          <Root
+          <LocalRoot
             storage={storage}
-            stores={{ memory: new MemoryStore(), "browser-encrypted": new MemoryStore() }}
-            createSource={() => new FixtureSource({})}
-            createDemoSource={() => new FixtureSource({})}
-            createLiveDemoSource={() => new FixtureSource({})}
+            folderMemory={folderMemory(recordStore())}
             openLocalFolder={openLocalFolder}
-            {...(openLocalFileList === undefined ? {} : { openLocalFileList })}
+            openLocalFileList={openLocalFileList}
+            sourcesUrl={SOURCES}
+            navigate={navigate}
           />
         </ThemeProvider>,
       );
@@ -107,7 +130,7 @@ describe("Root with a local folder", () => {
     });
   }
 
-  it("offers the file-list fallback and points the unsupported browser hint to it", async () => {
+  it("offers the file-list fallback where the browser has no picker, and says why", async () => {
     const host = await render(null, undefined, (selection) =>
       Promise.resolve({
         source: new FixtureSource({
@@ -122,9 +145,17 @@ describe("Root with a local folder", () => {
     );
     expect(button(host, "Open local folder")).toBeUndefined();
     expect(button(host, "Choose local folder from files")).toBeDefined();
-    expect(host.querySelector(".local-unsupported")?.textContent).toContain(
-      "Choose local folder from files",
+    expect(host.querySelector(".local-unsupported")?.textContent).toContain("from files");
+  });
+
+  it("offers a way back to the other sources", async () => {
+    const host = await render(() => Promise.resolve({ source: folder(() => null), name: "c" }));
+    const back = [...host.querySelectorAll("a")].find(
+      (link) => link.textContent === "Other sources",
     );
+    expect(back?.getAttribute("href")).toBe(SOURCES);
+    await click(back);
+    expect(navigate).toHaveBeenCalledWith(SOURCES);
   });
 
   it("shows a neutral message when no folder is chosen or the browser refuses one", async () => {
@@ -147,7 +178,7 @@ describe("Root with a local folder", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain(
       "not a collaboration clone",
     );
-    expect(host.querySelector("h1")?.textContent).toBe("Collab Viewer");
+    expect(host.querySelector("h1")?.textContent).toBe("Local folder");
   });
 
   it("shows the too-large message when building a FileList source fails", async () => {
@@ -174,7 +205,7 @@ describe("Root with a local folder", () => {
     );
   });
 
-  it("opens the clone read-only, labels it experimental and shows when it last changed", async () => {
+  it("opens the clone read-only, shows the source without a test label and when it last changed", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-11-03T12:00:00Z"));
     const changed = new Date("2026-11-03T11:55:00Z");
@@ -186,7 +217,7 @@ describe("Root with a local folder", () => {
     expect(host.textContent).toContain("From the local clone.");
     const indicator = host.querySelector(".source-indicator");
     expect(indicator?.textContent).toContain("Local folder");
-    expect(indicator?.textContent).toContain("experimental");
+    expect(indicator?.textContent).not.toContain("experimental");
     const last = host.querySelector(".last-changed");
     expect(last?.textContent).toBe("Last change seen 5 minutes ago");
     expect(last?.getAttribute("title")).toContain(formatDateTime("en", changed));
@@ -234,25 +265,6 @@ describe("Root with a local folder", () => {
     );
   });
 
-  it("puts the folder button in every viewer's toolbar when a picker exists, but the indicator only on the local source", async () => {
-    const host = await render(() => Promise.resolve({ source: folder(() => null), name: "clone" }));
-    await click(button(host, "Open another repository"));
-    await click(button(host, "Open offline demo"));
-    expect(button(host, "Local folder")).toBeDefined();
-    expect(host.querySelector(".source-indicator")).toBeNull();
-
-    const without = await (async () => {
-      act(() => {
-        mounted?.root.unmount();
-      });
-      document.body.replaceChildren();
-      return render(null);
-    })();
-    await click(button(without, "Open another repository"));
-    await click(button(without, "Open offline demo"));
-    expect(button(without, "Local folder")).toBeUndefined();
-  });
-
   it("tells a blocked page apart from a cancelled picker", async () => {
     const blocked = await render(() => Promise.reject(new DOMException("x", "SecurityError")));
     await click(button(blocked, "Open local folder"));
@@ -269,20 +281,26 @@ describe("Root with a local folder", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("too large");
   });
 
-  it("does not take over the screen when the user went elsewhere while the folder was being read", async () => {
+  it("keeps the folder that was chosen last when an earlier choice finishes reading late", async () => {
     let finish: (value: LocalFolderOpen) => void = () => undefined;
     const pending = new Promise<LocalFolderOpen>((resolve) => {
       finish = resolve;
     });
-    const host = await render(() => pending);
+    let calls = 0;
+    const host = await render(() => {
+      calls += 1;
+      return calls === 1
+        ? pending
+        : Promise.resolve({ source: folder(() => null), name: "second" });
+    });
     await click(button(host, "Open local folder"));
-    await click(button(host, "Open another repository"));
-    expect(host.querySelector("h1")?.textContent).toBe("Collab Viewer");
+    await click(button(host, "Open local folder"));
+    expect(host.querySelector("h1")?.textContent).toBe("Local folder: second");
     await act(async () => {
       finish({ source: folder(() => null), name: "late" });
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(host.querySelector("h1")?.textContent).toBe("Collab Viewer");
+    expect(host.querySelector("h1")?.textContent).toBe("Local folder: second");
     expect(host.textContent).not.toContain("Local folder: late");
   });
 
@@ -305,51 +323,37 @@ describe("Root with a local folder", () => {
     expect(button(host, "Local folder")).toBeDefined();
   });
 
-  describe("polling lifecycle", () => {
-    function countingFolder() {
-      const source = folder(() => null);
-      const head = source.head.bind(source);
-      const calls = { head: 0 };
-      source.head = (previous) => {
-        calls.head += 1;
-        return head(previous);
-      };
-      return { source, calls };
-    }
-
-    it("polls every minute while visible, every five minutes while hidden, and stops when the viewer is left", async () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
-      const { source, calls } = countingFolder();
-      const host = await render(() => Promise.resolve({ source, name: "clone" }));
-      await click(button(host, "Open local folder"));
-      const opened = calls.head;
-      // The layout check and the first page share one head request.
-      expect(opened).toBe(1);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(61_000);
-      });
-      expect(calls.head).toBe(opened + 1);
-
-      Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
-      document.dispatchEvent(new Event("visibilitychange"));
-      const hiddenFrom = calls.head;
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(61_000);
-      });
-      expect(calls.head).toBe(hiddenFrom);
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(5 * 60_000);
-      });
-      expect(calls.head).toBe(hiddenFrom + 1);
-      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-
-      await click(button(host, "Settings"));
-      const stopped = calls.head;
-      await act(async () => {
-        await vi.advanceTimersByTimeAsync(10 * 60_000);
-      });
-      expect(calls.head).toBe(stopped);
+  it("polls every minute while visible and every five minutes while hidden", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const source = folder(() => null);
+    const head = source.head.bind(source);
+    const calls = { head: 0 };
+    source.head = (previous) => {
+      calls.head += 1;
+      return head(previous);
+    };
+    const host = await render(() => Promise.resolve({ source, name: "clone" }));
+    await click(button(host, "Open local folder"));
+    const opened = calls.head;
+    // The layout check and the first page share one head request.
+    expect(opened).toBe(1);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
     });
+    expect(calls.head).toBe(opened + 1);
+
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    document.dispatchEvent(new Event("visibilitychange"));
+    const hiddenFrom = calls.head;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(61_000);
+    });
+    expect(calls.head).toBe(hiddenFrom);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+    });
+    expect(calls.head).toBe(hiddenFrom + 1);
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   });
 
   describe("viewer choices kept per folder name", () => {

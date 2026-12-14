@@ -1,6 +1,6 @@
 # Local clone source: design decision
 
-**Update, slices 3 and 4:** the freshness work and the experimental source choice are implemented
+**Update, slices 3 and 4:** the freshness work and the source choice are implemented
 (see "Implemented behavior" at the end). The text below keeps the spike's analysis; where it says
 "the current loader republishes" or "current cost", read it as the situation before that update.
 
@@ -56,7 +56,7 @@ The source currently returns a fresh `Head` on every poll, including when nothin
 - **Oversized files:** inspect `File.size` before calling `text()`; cap each read to 1 MiB. Oversize content becomes `too-large`, not a partially read message. A later UI must also avoid retaining arbitrarily many full contents at once.
 - **Refs and previews:** refs are currently rendered as text; the viewer does not open topic files or attachments. If a later slice adds previews, accept only safe repository-relative `topics/` paths, split into validated segments, resolve through handles beneath the selected root, and reject schemes, absolute paths, backslashes, `.`/`..`, and encoded traversal. Do not turn message refs into arbitrary links or fetch targets. Encrypted bodies remain opaque and out of scope.
 - **Symlinks:** the API surface exposes file/directory handles, not a portable `isSymlink` bit. The spike refuses any unknown kind and resolves children from their parent handles, never from an OS path. Whether the selected filesystem/provider presents a symlink as an ordinary file/directory or refuses it is **unverified** and must be tested on Chromium/OS combinations before claiming symlink containment. Do not claim the web API can identify every symlink.
-- **CSP and egress:** current production policy is `connect-src https:` ([source](../../vite.config.ts)); this allows requests to arbitrary HTTPS endpoints. `LocalFolderSource` itself makes no requests, but CSP does not prove that all page code cannot exfiltrate text. On static Pages, use a separate document under a local-only path (for example `/agent-collab/local/`) with its own restrictive meta CSP before any script or data loads; a meta policy cannot be switched at runtime or loosen an earlier policy, and cannot set `frame-ancestors` ([CSP Level 3](https://www.w3.org/TR/CSP/), [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors)). `connect-src 'none'` blocks common scripted network connections but does not block every egress path: top-level navigation, `window.open`, and WebRTC remain considerations. Keep `default-src 'self'`, `script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, and `form-action 'none'`; test the complete policy. This is a production blocker to an absolute “never send folder contents over the network” claim. **Verified:** repository CSP checked in this spike; browser CSP effects are cited, and remaining channel analysis is an inference.
+- **CSP and egress:** current production policy is `connect-src https:` ([source](../../vite.config.ts)); this allows requests to arbitrary HTTPS endpoints. `LocalFolderSource` itself makes no requests, but CSP does not prove that all page code cannot exfiltrate text. On static Pages, use a separate document under a local-only path (for example `/agent-collab/local/`) with its own restrictive meta CSP before any script or data loads; a meta policy cannot be switched at runtime or loosen an earlier policy, and cannot set `frame-ancestors` ([CSP Level 3](https://www.w3.org/TR/CSP/), [MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/frame-ancestors)). `connect-src 'none'` blocks common scripted network connections but does not block every egress path: top-level navigation, `window.open`, and WebRTC remain considerations. Keep `default-src 'self'`, `script-src 'self'`, `object-src 'none'`, `base-uri 'none'`, and `form-action 'none'`; test the complete policy. This was a production blocker to an absolute “never send folder contents over the network” claim; issue #90 implemented the separate document (see “Two documents” below). **Verified:** repository CSP checked in this spike; browser CSP effects are cited, and remaining channel analysis is an inference.
 - **Other data flows:** never put file text or local paths in URLs, logs, analytics, errors, or persisted storage. Keep parsed content in memory. CSP does not prevent user-initiated navigation or browser extensions; the product claim should describe the app's behavior and threat model precisely.
 
 ## Fallback for browsers without a directory picker
@@ -110,8 +110,7 @@ No fallback helper or topic preview is part of this spike.
   colours, names, selected view and topic) are kept under `local:<folder name>`, so two folders with
   the same name share them; never a path. A revoked permission stops the read with the
   `forbidden` message and keeps the messages on screen; choosing the folder again recovers.
-- **Label.** The source is shown as "Local folder · experimental" until the dedicated-origin and CSP
-  slice lands. The viewer keeps the reader's choices for a local folder
+- **Label.** The source is shown as "Local folder". The viewer keeps the reader's choices for a local folder
   (Viewing as, colours, local names, the selected view and topic) under `local:<folder name>` in
   the guarded browser storage; two folders with the same name share them. The key holds the
   display name only, never a path, and the folder handle is kept separately (see "Remembering" above).
@@ -141,3 +140,27 @@ No fallback helper or topic preview is part of this spike.
   inbox is an append-only log), and a renamed file arrives as a new message. Before this change the same poll cost a metadata walk for the inbox listing, another for
   each month listing, and a full republish. Measured timings on real disks are part of the
   Chromium acceptance slice.
+
+## Two documents (issue #90)
+
+The folder is read by its own document, so the sources page and the local folder never share a
+policy:
+
+- **Sources page (`/`):** keeps `connect-src 'self' https:`, because the API endpoint is
+  configurable. It can pick a folder, but it never reads one: the picked handle is stored on this
+  origin, then the page moves to the local folder document. **Reopen** on the sources page asks for
+  read permission from its click, marks the folder as the last viewer, and moves to the local folder
+  document too. A viewer of another source clears that mark.
+- **Local folder document (`local/`):** its own HTML entry with
+  `default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; img-src 'self' blob:; connect-src 'none'` as the first element of `<head>`. It opens the remembered folder by itself
+  when the folder was the last viewer and the browser still grants read permission; otherwise its
+  welcome screen offers **Reopen**. Browsers without a folder picker choose a folder from files
+  here, since a file list cannot cross documents. Its toolbar's Settings and its **Other sources**
+  link return to the sources page. It has no GitHub, snapshot or demo code path.
+
+Egress that the policy does not block: top-level navigation (the local document links back to the
+sources page, which is same-origin), `window.open`, WebRTC, and the `frame-ancestors` directive,
+which a meta policy cannot set. The remaining claim is that the local document's own scripts make
+no network request; it is not a claim that the folder's content cannot leave the browser by any
+route. The e2e suite checks the policy and a blocked `fetch` in Chromium and WebKit
+(`e2e/local-document.spec.ts`).

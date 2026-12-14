@@ -56,17 +56,19 @@ own budget of 5,000 requests per hour, so it is the way out when the demo report
   the exchange (the device flow has the same limit). This is worth re-checking later; if it
   changes, a button can replace pasting a token.
 
-## Read a local clone (experimental)
+## Read a local clone
 
 If you keep a clone of the collaboration repository on your computer, the viewer
 can read it directly, with no token and no network request. Chrome and Edge use
 the folder-handle picker. Current Safari and Firefox versions use **Choose local
 folder from files** when their file chooser supports directory selection;
-browsers without either option show an explanation. Choose **Open local folder
-(experimental)** on the welcome screen or **Local folder** in the toolbar, then
-pick the clone folder itself, the one that contains `.agent-collab`. The viewer
-only reads the folder; it never writes to it. In Chrome and Edge the page
-remembers the folder across a reload (the browser may ask permission again; use **Reopen** on the welcome or the settings screen, or
+browsers without either option show an explanation. Choose **Open local folder**
+on the welcome screen or **Local folder** in the toolbar. The folder opens in its
+own page, under the viewer's address at `local/`, which has no network access (see
+the design notes). Pick the clone folder itself, the one that contains
+`.agent-collab`, then choose **Other sources** to return to the viewer's sources.
+The viewer only reads the folder; it never writes to it. In Chrome and Edge the page
+remembers the folder across a reload (the browser may ask permission again; use **Reopen** on the welcome screen or on the local folder page, or
 **Forget this folder** to delete the saved folder and reset the choices made in it; the browser may keep its read permission until every tab of this site is closed or you remove it in the browser's site settings). Safari and Firefox read a snapshot through a file input and
 cannot remember the folder; the choices made in it (Viewing as, colours, the open topic) are
 remembered per folder name.
@@ -85,9 +87,7 @@ are unknown in that browser. Senders from loaded messages remain available in
 Next to the source name the toolbar shows when the marker or a message file in
 the folder last changed (topic files are not scanned), for example "Last change seen 12 minutes ago"; hover it for the exact
 time. This is the newest file modification time on your computer, not a commit
-time, so a stale clone is visible at a glance. The feature is labelled
-experimental until the viewer is served from its own origin with a stricter
-content security policy.
+time, so a stale clone is visible at a glance.
 
 ## Open another repository
 

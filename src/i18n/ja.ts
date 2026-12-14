@@ -10,10 +10,10 @@ export const ja: Messages = {
   "welcome.openLiveDemo": "ライブデモを開く",
   "welcome.openSaved": "保存したリポジトリを開く",
   "welcome.openAnother": "別のリポジトリを開く",
-  "welcome.openLocal": "ローカルフォルダーを開く（試験的）",
+  "welcome.openLocal": "ローカルフォルダーを開く",
   "welcome.openLocalFiles": "ローカルフォルダーを選択",
   "welcome.localUnsupported":
-    "このブラウザーではフォルダーを直接開けません。上の「ローカルフォルダーを選択」からスナップショットを開いてください。git pull の後は、フォルダーを選び直すと更新を確認できます。",
+    "このブラウザーではフォルダーを選ぶ画面を使えません。ローカルフォルダーのページでファイルからフォルダーを選べます。git pull の後は、フォルダーを選び直すと更新を確認できます。",
   "welcome.localDrop":
     "ブラウザーが対応している場合は、ここにフォルダーをドロップすることもできます。",
   "bar.refresh": "更新",
@@ -104,7 +104,6 @@ export const ja: Messages = {
   "app.hostedTitle": "コラボレーションのスナップショット",
   "app.liveDemoTitle": "ライブデモ",
   "app.demoTitle": "デモ用リポジトリ",
-  "source.experimental": "試験的",
   "source.lastChange": "最終変更: {time}",
   "source.noChange": "ファイルの変更はまだありません",
   "source.lastChangeBy": "最終変更: {time} · {name}",
@@ -142,6 +141,7 @@ export const ja: Messages = {
     "ライブデモは 5 分ごとに更新されます。次の確認まで待ってから更新してください。",
   "refresh.busy": "リクエストを実行中か、上限の解除を待っています。",
   "local.noFolder": "フォルダーが選ばれていないか、ブラウザーがこのフォルダーを許可していません。",
+  "local.backToSources": "ほかのソース",
   "local.blocked": "ブラウザーがこのページのフォルダーへのアクセスをブロックしました。",
   "local.tooLarge":
     "フォルダーが大きすぎて読み込めません。クローンのフォルダーそのものを選んでください。",

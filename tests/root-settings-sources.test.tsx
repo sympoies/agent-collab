@@ -9,7 +9,8 @@ import { MemoryStore } from "../src/credentials/store";
 import { FixtureSource } from "../src/source/fixture";
 import type { FolderMemory, RememberedFolder } from "../src/source/folder-memory";
 import { forgetStored } from "../src/settings/forget-stored";
-import { Root, type LocalFolderOpen } from "../src/ui/Root";
+import type { LocalFolderOpen } from "../src/source/local-folder-open";
+import { Root } from "../src/ui/Root";
 import { ThemeProvider } from "../src/ui/ThemeProvider";
 import { flat, MARKER, messageText } from "./support";
 
@@ -24,6 +25,7 @@ const clone = (name: string) => ({ source: new FixtureSource(files), name });
 
 describe("the settings screen as the place to choose a data source", () => {
   let mounted: ReactRoot | null = null;
+  const navigate = vi.fn<(url: string) => void>();
   afterEach(() => {
     if (mounted !== null) {
       const root = mounted;
@@ -74,6 +76,7 @@ describe("the settings screen as the place to choose a data source", () => {
             createDemoSource={() => new FixtureSource(files)}
             createLiveDemoSource={() => new FixtureSource(files)}
             openLocalFolder={options.openLocalFolder ?? null}
+            navigate={navigate}
             forgetStored={() => {
               forgetStored(storage);
             }}
@@ -161,11 +164,15 @@ describe("the settings screen as the place to choose a data source", () => {
     expect(host.querySelector("#github-form")).not.toBeNull();
   });
 
-  it("opens a local folder from Settings", async () => {
-    const host = await render({ openLocalFolder: () => Promise.resolve(clone("my-clone")) });
+  it("picks a local folder from Settings, remembers it and moves to the local folder document", async () => {
+    const remember = vi.fn(() => Promise.resolve());
+    const host = await render({
+      openLocalFolder: () => Promise.resolve({ ...clone("my-clone"), remember }),
+    });
     await click(button(host, "Open another repository"));
     await click(button(host, "Open local folder"));
-    expect(host.querySelector("h1")?.textContent).toBe("Local folder: my-clone");
+    expect(remember).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith("/local/");
   });
 
   it("opens the offline demo and the snapshot from Settings", async () => {

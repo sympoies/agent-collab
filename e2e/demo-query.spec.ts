@@ -53,7 +53,11 @@ test("a failed demo load returns to the welcome screen with an error @csp", asyn
     const script = await response.text();
     const marker =
       "collab-protocol: 1\ninbox-layout: monthly\nparticipants: alice-agent, bob-agent";
-    expect(script).toContain(marker);
+    // The demo fixture lives in one chunk of the build; the other chunks pass through unchanged.
+    if (!script.includes(marker)) {
+      await route.fulfill({ response });
+      return;
+    }
     await route.fulfill({ response, body: script.replaceAll(marker, "invalid demo marker") });
   });
   await page.goto("/?demo");

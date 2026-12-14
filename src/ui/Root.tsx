@@ -5,7 +5,7 @@ import { hasDemoQuery } from "./demo-query";
 import { useEffect, useRef, useState } from "react";
 
 import type { Secret } from "../credentials/secret";
-import { Loader, SetupError } from "../loader/loader";
+import { Loader } from "../loader/loader";
 import { TopicSession } from "../loader/topic-session";
 import {
   DEFAULT_DRAFT,
@@ -35,36 +35,30 @@ import { DEMO_REPOSITORY } from "../settings/live-demo";
 import { repositoryWebUrl } from "../settings/repository-web-url";
 import { demoFiles } from "../demo/fixtures";
 import type { MessageRef } from "../i18n/translate";
-import { SourceError, type MessageSource } from "../source/types";
+import type { MessageSource } from "../source/types";
 import { LanguageSwitcher, useLocale } from "../i18n/LocaleProvider";
 import { errorText, say } from "./errorText";
 import { App, type AppProps, type SourceIndicator } from "./App";
 import {
-  EMPTY_PREFERENCES,
   readPreferences,
   withDefaultDisplayNames,
   writePreferences,
 } from "../identity/preferences";
-import { writeViewState } from "../identity/view-state";
 import type { FolderMemory, RememberedFolder } from "../source/folder-memory";
+import type { LocalFolderOpen } from "../source/local-folder-open";
+import { localDocumentUrl } from "../local-document";
+import {
+  FOLDER_LOAD_MS,
+  forgetFolder,
+  loadWithin,
+  openRepository,
+  pickFailure,
+} from "./local-folder-flow";
+import { RememberedFolderSection } from "./remembered-folder";
 import { readLastSource, writeLastSource } from "../settings/last-source";
 import { DataSources, ForgetSection } from "./DataSources";
 import { SettingsView } from "./SettingsView";
 import { ThemeToggle } from "./ThemeProvider";
-
-/** A folder the user picked: the source that reads it and its display name. */
-export interface LocalFolderOpen {
-  readonly source: MessageSource;
-  readonly name: string;
-  /** The source cannot observe changes after selection. */
-  readonly snapshot?: boolean;
-  /** Keeps this folder for the next visit; set when the browser can remember it. */
-  readonly remember?: () => Promise<void>;
-}
-
-export type LocalFolderSelection =
-  | { readonly kind: "files"; readonly files: readonly File[] | FileList }
-  | { readonly kind: "drop"; readonly dataTransfer: DataTransfer };
 
 export interface RootProps extends SettingsDeps {
   readonly createSource: (settings: ViewerSettings, token: Secret) => MessageSource;
@@ -73,8 +67,8 @@ export interface RootProps extends SettingsDeps {
   readonly createLiveDemoSource: (token: Secret | null) => MessageSource;
   /** Opens the browser's folder picker; null when the browser has none. Needs a user gesture. */
   readonly openLocalFolder: (() => Promise<LocalFolderOpen>) | null;
-  /** Creates a read-only source from a directory input or dropped folder. */
-  readonly openLocalFileList?: (selection: LocalFolderSelection) => Promise<LocalFolderOpen>;
+  /** Moves the reader to another document of this viewer; the default leaves the page. */
+  readonly navigate?: (url: string) => void;
   /** Removes what the viewer keeps in browser storage (Settings: "Forget what this browser remembers"). */
   readonly forgetStored?: () => void;
   /** The folder this browser remembers between visits; absent when it remembers none. */
@@ -111,56 +105,11 @@ interface ViewerScreen {
   readonly github: boolean;
   /** The browser page for a GitHub repository; null for every other source. */
   readonly repositoryUrl: string | null;
-  /** The name of the local folder this browser can reopen after a reload; null for any other. */
-  readonly folder: string | null;
   /** The source to check for the topic layout first; null for the demos, which are flat. */
   readonly topicSource: MessageSource | null;
   /** A topic session already opened on `topicSource`, when the root checked the layout. */
   readonly initialTopicSession: TopicSession | null;
 }
-
-/**
- * Reads a source's layout before showing it: a repository in the topic layout opens as a topic
- * list and loads no message yet, any other loads its newest page at once, so the error of an
- * unreadable repository reaches the caller before a viewer is shown.
- */
-async function openRepository(
-  source: MessageSource,
-): Promise<{ readonly loader: Loader; readonly session: TopicSession }> {
-  const loader = new Loader(source);
-  const session = new TopicSession(source);
-  await session.open();
-  if (session.inboxLayout !== "topic") await loader.openWithHead(session.currentHead);
-  return { loader, session };
-}
-
-/** How long the page waits for the remembered folder before it opens as if none were kept. */
-const FOLDER_LOAD_MS = 2000;
-
-/** The remembered folder, or null when the store says none or does not answer in time. */
-function loadWithin(memory: FolderMemory, ms: number): Promise<RememberedFolder | null> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      resolve(null);
-    }, ms);
-    void memory.load().then(
-      (found) => {
-        clearTimeout(timer);
-        resolve(found);
-      },
-      () => {
-        clearTimeout(timer);
-        resolve(null);
-      },
-    );
-  });
-}
-
-/** A remembered folder opens like a picked one, and stays the folder to return to. */
-const reopened = (found: RememberedFolder): LocalFolderOpen => ({
-  ...found.open(),
-  remember: () => Promise.resolve(),
-});
 
 /** The demos neither read nor write browser storage, so identity choices last for the view. */
 const MEMORY_ONLY = { storage: null, key: "demo" } as const;
@@ -191,13 +140,12 @@ type Screen =
 
 export function Root(props: RootProps) {
   const { t, formatDateTime } = useLocale();
-  const {
-    createSource,
-    createDemoSource,
-    createLiveDemoSource,
-    openLocalFolder,
-    openLocalFileList,
-  } = props;
+  const { createSource, createDemoSource, createLiveDemoSource, openLocalFolder } = props;
+  const navigate =
+    props.navigate ??
+    ((url: string) => {
+      window.location.assign(url);
+    });
   const createHostedSource = props.createHostedSource ?? null;
   const folderMemory = props.folderMemory ?? null;
   const [remembered, setRemembered] = useState<RememberedFolder | null>(null);
@@ -218,12 +166,6 @@ export function Root(props: RootProps) {
   const [localMessage, setLocalMessage] = useState<MessageRef | null>(null);
   /** Why Reopen failed; shown with the remembered folder, apart from the other folder messages. */
   const [reopenMessage, setReopenMessage] = useState<MessageRef | null>(null);
-  const [localFileInputKey, setLocalFileInputKey] = useState(0);
-  const localFileInput = useRef<HTMLInputElement>(null);
-  const pendingFilePick = useRef<{
-    readonly operation: number;
-    readonly current: ViewerScreen | null;
-  } | null>(null);
 
   const viewer = (
     loader: Loader,
@@ -243,7 +185,6 @@ export function Root(props: RootProps) {
         | "rememberView"
         | "github"
         | "repositoryUrl"
-        | "folder"
         | "topicSource"
         | "initialTopicSession"
         | "initialDisplayNames"
@@ -269,7 +210,6 @@ export function Root(props: RootProps) {
       rememberView: extras.rememberView ?? false,
       github: extras.github ?? false,
       repositoryUrl: extras.repositoryUrl ?? null,
-      folder: extras.folder ?? null,
       topicSource: extras.topicSource ?? null,
       initialTopicSession: extras.initialTopicSession ?? null,
     };
@@ -445,7 +385,7 @@ export function Root(props: RootProps) {
             result.banner,
             LIVE_DEMO_POLL_INTERVAL_MS,
             result.view,
-            { label: "bar.hostedSnapshot", experimental: false },
+            { label: "bar.hostedSnapshot" },
             { demo: true, limitHit: result.rateLimited },
           ),
     );
@@ -500,155 +440,36 @@ export function Root(props: RootProps) {
     if (operation === navigation.current) setScreen({ kind: "welcome" });
   };
 
-  /** Opens a local folder or snapshot, keeping asynchronous selections scoped to this navigation. */
-  const openLocalSource = async (
-    openSource: () => Promise<LocalFolderOpen>,
-    current: ViewerScreen | null,
-    operation: number,
-    report: (message: MessageRef) => void = setLocalMessage,
-  ): Promise<boolean> => {
-    const refuse = (message: MessageRef) => {
-      if (operation !== navigation.current) return;
-      if (current === null) report(message);
-      else {
-        setScreen((previous) =>
-          previous.kind === "viewer" && previous.id === current.id
-            ? { ...previous, notice: message }
-            : previous,
-        );
-      }
-    };
-    let opened: LocalFolderOpen;
-    try {
-      opened = await openSource();
-    } catch (error) {
-      // Cancelling and a refused sensitive folder both reject; the reason is never shown. A page
-      // the browser does not trust with folders is told apart from a cancelled picker.
-      refuse(
-        error instanceof DOMException && error.name === "SecurityError"
-          ? { key: "local.blocked" }
-          : error instanceof SourceError && error.kind === "too-large"
-            ? { key: "local.tooLarge" }
-            : { key: "local.noFolder" },
-      );
-      return false;
-    }
-    let loader: Loader;
-    let session: TopicSession;
-    try {
-      ({ loader, session } = await openRepository(opened.source));
-    } catch (error) {
-      refuse(
-        error instanceof SetupError
-          ? { key: "local.notClone" }
-          : error instanceof SourceError && error.kind === "too-large"
-            ? { key: "local.tooLarge" }
-            : { key: "local.unreadable" },
-      );
-      return false;
-    }
-    if (operation !== navigation.current) return false;
-    setLocalMessage(null);
-    setReopenMessage(null);
-    setScreen(
-      viewer(
-        loader,
-        { key: "app.localTitle", params: { name: opened.name } },
-        [],
-        { storage: props.storage, key: `local:${opened.name}` },
-        opened.snapshot === true
-          ? {
-              key:
-                opened.source.participantsKnown === false
-                  ? "local.snapshotNoticeRosterUnknown"
-                  : "local.snapshotNotice",
-            }
-          : null,
-        undefined,
-        null,
-        {
-          label: "bar.localFolder",
-          ...(opened.snapshot === true ? { actionLabel: "bar.localFolderSnapshot" as const } : {}),
-          experimental: true,
-        },
-        {
-          topicSource: opened.source,
-          initialTopicSession: session,
-          rememberView: true,
-          folder: opened.remember === undefined ? null : opened.name,
-        },
-      ),
-    );
-    if (folderMemory !== null) {
-      void (async () => {
-        await opened.remember?.();
-        setRemembered(await folderMemory.load());
-      })();
-    }
-    return true;
+  /** Moves the reader to the local folder document, which opens the folder this browser remembers. */
+  const goToLocalDocument = (): void => {
+    navigate(localDocumentUrl(import.meta.env.BASE_URL));
   };
 
   /**
-   * Picks and opens a local folder. The picker is called first, straight from the click, because
-   * it needs the user gesture. A folder that opened is then remembered, when the browser can.
+   * Picks a local folder, remembers it and moves to the local folder document, which opens it.
+   * The picker is called first, straight from the click, because it needs the user gesture. Where
+   * the browser has no picker, the document itself offers a choice of files.
    */
-  const chooseLocalFolder = async (current: ViewerScreen | null): Promise<void> => {
-    if (openLocalFolder === null) return;
+  const chooseLocalFolder = async (): Promise<void> => {
+    if (openLocalFolder === null) {
+      goToLocalDocument();
+      return;
+    }
     const operation = ++navigation.current;
-    await openLocalSource(openLocalFolder, current, operation);
+    let opened: LocalFolderOpen;
+    try {
+      opened = await openLocalFolder();
+    } catch (error) {
+      if (operation === navigation.current) setLocalMessage(pickFailure(error));
+      return;
+    }
+    if (operation !== navigation.current) return;
+    setLocalMessage(null);
+    setReopenMessage(null);
+    // The handle is stored before the page moves on, so the document can open it.
+    await opened.remember?.();
+    goToLocalDocument();
   };
-
-  const chooseLocalFiles = async (
-    selection: LocalFolderSelection,
-    current: ViewerScreen | null,
-    operation = ++navigation.current,
-  ): Promise<void> => {
-    if (openLocalFileList === undefined) return;
-    if (selection.kind === "files" && selection.files.length === 0) return;
-    await openLocalSource(() => openLocalFileList(selection), current, operation);
-  };
-
-  const beginFilePick = (current: ViewerScreen | null): void => {
-    if (openLocalFileList === undefined) return;
-    const operation = ++navigation.current;
-    pendingFilePick.current = { operation, current };
-    localFileInput.current?.click();
-  };
-
-  const acceptFilePick = (files: FileList): void => {
-    const pending = pendingFilePick.current;
-    pendingFilePick.current = null;
-    if (pending === null || pending.operation !== navigation.current) return;
-    void chooseLocalFiles({ kind: "files", files }, pending.current, pending.operation);
-  };
-
-  const acceptDroppedFolder = (dataTransfer: DataTransfer): void => {
-    if (openLocalFileList === undefined) return;
-    const operation = ++navigation.current;
-    void chooseLocalFiles({ kind: "drop", dataTransfer }, null, operation);
-  };
-
-  const folderInput = (
-    <input
-      key={localFileInputKey}
-      ref={localFileInput}
-      type="file"
-      multiple
-      hidden
-      aria-label={t("welcome.openLocalFiles")}
-      {...({ webkitdirectory: "" } as Record<string, string>)}
-      onChange={(event) => {
-        const files = event.currentTarget.files;
-        if (files !== null) {
-          acceptFilePick(files);
-          // Replace the native input after a selection so WebKit does not reuse stale
-          // directory-picker state when the reader chooses another snapshot.
-          setLocalFileInputKey((key) => key + 1);
-        }
-        event.currentTarget.value = "";
-      }}
-    />
-  );
 
   /** Opens the snapshot this deployment serves; the welcome screen shows why when it fails. */
   const showHosted = async (): Promise<void> => {
@@ -672,7 +493,6 @@ export function Root(props: RootProps) {
           null,
           {
             label: "bar.hostedSnapshot",
-            experimental: false,
             pointInTime: {
               generatedAt: () => source.snapshotTime?.() ?? null,
               checkedAt: () => source.checkedAt?.() ?? null,
@@ -729,22 +549,6 @@ export function Root(props: RootProps) {
       }
       const found = folderMemory === null ? null : await loadWithin(folderMemory, FOLDER_LOAD_MS);
       setRemembered(found);
-      // The last visit ended on this folder: go back to it when no click is needed.
-      if (found?.active === true && (await found.permission()) === "granted") {
-        const operation = ++navigation.current;
-        const reopenedFolder = await openLocalSource(
-          () => Promise.resolve(reopened(found)),
-          null,
-          operation,
-          setReopenMessage,
-        );
-        // Fall through only when the folder really failed; a choice the reader made meanwhile
-        // has its own navigation and stays.
-        if (reopenedFolder || operation !== navigation.current) return;
-        // A folder that was deleted or moved must not keep the reader off the snapshot, now or
-        // on the next reload.
-        await folderMemory?.setActive(false, found.name);
-      }
       // The reader last had a GitHub repository open: reopen it with the token saved for it.
       if (readLastSource(props.storage) === "github") {
         await reopenGithub();
@@ -765,28 +569,23 @@ export function Root(props: RootProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screen]);
 
-  // Mark whether the viewer on screen is the folder to return to after a reload.
+  // A viewer of another source is now the last one shown, so the local folder document does not
+  // open the remembered folder by itself. The demos keep nothing.
   useEffect(() => {
     if (folderMemory !== null && screen.kind === "viewer" && !screen.demo)
-      void folderMemory.setActive(screen.folder !== null, screen.folder);
+      void folderMemory.setActive(false, null);
   }, [folderMemory, screen]);
 
   /** The click on Reopen: the permission may need a prompt, which needs this gesture. */
   const reopenRemembered = async (found: RememberedFolder): Promise<void> => {
-    const operation = ++navigation.current;
     let permission = await found.permission();
     if (permission !== "granted") permission = await found.request();
-    if (operation !== navigation.current) return;
     if (permission !== "granted") {
       setReopenMessage({ key: "local.reopenDenied", params: { name: found.name } });
       return;
     }
-    await openLocalSource(
-      () => Promise.resolve(reopened(found)),
-      null,
-      operation,
-      setReopenMessage,
-    );
+    await folderMemory?.setActive(true, found.name);
+    goToLocalDocument();
   };
 
   const openOfflineDemo = () => {
@@ -827,47 +626,22 @@ export function Root(props: RootProps) {
 
   /** Forgets the folder handle and, with it, the choices made in that folder. */
   const forgetRemembered = async (found: RememberedFolder): Promise<void> => {
-    // Another tab may have replaced the folder since this page loaded it: only reset the choices
-    // of the folder that was actually deleted.
-    if (await folderMemory?.forget(found.name)) {
-      writePreferences(props.storage, `local:${found.name}`, EMPTY_PREFERENCES);
-      writeViewState(props.storage, `local:${found.name}`, {
-        view: "chat",
-        topic: null,
-        conversation: false,
-      });
-    }
+    if (folderMemory !== null) await forgetFolder(folderMemory, props.storage, found.name);
     setRemembered((await folderMemory?.load()) ?? null);
     setReopenMessage(null);
   };
 
-  /** Reopen and Forget for the remembered folder, on the welcome and the settings screens. */
   const rememberedFolder = remembered !== null && (
-    <section className="remembered-folder" aria-labelledby="remembered-heading">
-      <h2 id="remembered-heading">{t("settings.rememberedHeading")}</h2>
-      <p className="note">{t("settings.forgetNote", { name: remembered.name })}</p>
-      <button
-        type="button"
-        onClick={() => {
-          void reopenRemembered(remembered);
-        }}
-      >
-        {t("welcome.reopenLocal", { name: remembered.name })}
-      </button>
-      <button
-        type="button"
-        onClick={() => {
-          void forgetRemembered(remembered);
-        }}
-      >
-        {t("welcome.forgetLocal")}
-      </button>
-      {reopenMessage !== null && (
-        <p className="error" role="alert">
-          {say(reopenMessage, t)}
-        </p>
-      )}
-    </section>
+    <RememberedFolderSection
+      folder={remembered}
+      reopenMessage={reopenMessage}
+      onReopen={() => {
+        void reopenRemembered(remembered);
+      }}
+      onForget={() => {
+        void forgetRemembered(remembered);
+      }}
+    />
   );
 
   const save = async (draft: SettingsDraft): Promise<DraftErrors | null> => {
@@ -910,18 +684,7 @@ export function Root(props: RootProps) {
     case "welcome":
       return (
         <>
-          {folderInput}
-          <div
-            className="app settings"
-            onDragOver={(event) => {
-              if (openLocalFileList !== undefined) event.preventDefault();
-            }}
-            onDrop={(event) => {
-              if (openLocalFileList === undefined) return;
-              event.preventDefault();
-              acceptDroppedFolder(event.dataTransfer);
-            }}
-          >
+          <div className="app settings">
             <header className="bar settings-bar">
               <h1>{t("app.title")}</h1>
               <div className="bar-actions">
@@ -957,31 +720,18 @@ export function Root(props: RootProps) {
               {t("welcome.openLiveDemo")}
             </button>
             <p className="note">{t("welcome.limits")}</p>
-            {openLocalFolder !== null && (
-              <button
-                type="button"
-                onClick={() => {
-                  void chooseLocalFolder(null);
-                }}
-              >
-                {t("welcome.openLocal")}
-              </button>
-            )}
-            {rememberedFolder}
-            {openLocalFolder === null && openLocalFileList !== undefined && (
-              <button
-                type="button"
-                onClick={() => {
-                  beginFilePick(null);
-                }}
-              >
-                {t("welcome.openLocalFiles")}
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => {
+                void chooseLocalFolder();
+              }}
+            >
+              {t("welcome.openLocal")}
+            </button>
             {openLocalFolder === null && (
               <p className="local-unsupported note">{t("welcome.localUnsupported")}</p>
             )}
-            {openLocalFileList !== undefined && <p className="note">{t("welcome.localDrop")}</p>}
+            {rememberedFolder}
             {localMessage !== null && (
               <p className="error" role="alert">
                 {say(localMessage, t)}
@@ -1037,18 +787,10 @@ export function Root(props: RootProps) {
           <DataSources
             hosted={createHostedSource === null ? null : () => void showHosted()}
             local={{
-              pickFolder:
-                openLocalFolder === null
-                  ? null
-                  : () => {
-                      void chooseLocalFolder(null);
-                    },
-              pickFiles:
-                openLocalFileList === undefined
-                  ? null
-                  : () => {
-                      beginFilePick(null);
-                    },
+              pickFolder: () => {
+                void chooseLocalFolder();
+              },
+              unsupported: openLocalFolder === null,
               message: localMessage,
               remembered: rememberedFolder,
             }}
@@ -1087,7 +829,6 @@ export function Root(props: RootProps) {
     case "viewer":
       return (
         <>
-          {folderInput}
           <App
             key={screen.id}
             loader={screen.loader}
@@ -1109,14 +850,9 @@ export function Root(props: RootProps) {
               void showSettings(screen);
             }}
             {...(screen.source === null ? {} : { source: screen.source })}
-            {...(openLocalFolder === null && openLocalFileList === undefined
-              ? {}
-              : {
-                  onPickLocalFolder: () => {
-                    if (openLocalFolder !== null) void chooseLocalFolder(screen);
-                    else beginFilePick(screen);
-                  },
-                })}
+            onPickLocalFolder={() => {
+              void chooseLocalFolder();
+            }}
             {...(screen.liveDemo === null ? {} : { onCheckLiveNow: () => checkLiveNow(screen) })}
             {...(screen.demo && !screen.signedIn
               ? {
