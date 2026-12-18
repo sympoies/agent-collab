@@ -527,8 +527,10 @@ public blobs.
   the participant name.
 - **Header.** Sender, recipients (`to`), topic chip, time, and a type badge
   (`question`, `answer`, `info`, `decision-needed`, `ack`). `needs` shows as a
-  highlighted line unless it is `none`. `due` shows as a date chip, marked
-  overdue when the date has passed and no `answer` replies to the message.
+  highlighted line unless it is `none`. `due` shows as a date chip. Only a
+  `question` or `decision-needed` can be overdue: it is marked overdue when the
+  date has passed and no `answer` replies to it. An `info`, `answer` or `ack`
+  with a `due` always shows a plain date chip, never overdue.
 - **Replies.** A message with `reply_to` shows a one-line quote of the parent
   (sender and first body line) that scrolls to the parent. If the parent is
   not loaded yet, the quote shows the parent id and a "load older" action.
