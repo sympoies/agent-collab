@@ -1,0 +1,71 @@
+{
+  "format_version": 1,
+  "name": "overdue-answered",
+  "roster": ["alice-agent", "bob-agent"],
+  "messages": [
+    {
+      "id": "2024-01-07T0900-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "question",
+      "reply_to": "",
+      "needs": "an answer",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": ["Which field is required?"],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-07T0910-bob-agent-general-01",
+      "from": "bob-agent",
+      "to": "alice-agent",
+      "type": "answer",
+      "reply_to": "2024-01-07T0900-alice-agent-general-01",
+      "needs": "none",
+      "due": "",
+      "topic": "general",
+      "body": ["The name field is required."],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-07T0901-alice-agent-general-02",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "decision-needed",
+      "reply_to": "",
+      "needs": "a decision",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": ["Choose the release window."],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-07T0920-bob-agent-general-02",
+      "from": "bob-agent",
+      "to": "alice-agent",
+      "type": "answer",
+      "reply_to": "2024-01-07T0901-alice-agent-general-02",
+      "needs": "none",
+      "due": "",
+      "topic": "general",
+      "body": ["Use the first window."],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {
+      "2024-01-07T0900-alice-agent-general-01": "bob-agent answered (1/1 answered)"
+    },
+    "owed": {
+      "alice-agent": [],
+      "bob-agent": []
+    },
+    "open_sections": {
+      "awaiting_ack": [],
+      "unanswered": [],
+      "undecided": [],
+      "overdue": [],
+      "concluded": []
+    }
+  }
+}

@@ -1,0 +1,83 @@
+{
+  "format_version": 1,
+  "name": "overdue-rule",
+  "roster": [
+    "alice-agent",
+    "bob-agent"
+  ],
+  "messages": [
+    {
+      "id": "2024-01-05T0900-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "question",
+      "reply_to": "",
+      "needs": "a response",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": [
+        "Which field is required?"
+      ],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-05T0901-alice-agent-general-02",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "decision-needed",
+      "reply_to": "",
+      "needs": "a decision",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": [
+        "Choose the release window."
+      ],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-05T0902-alice-agent-general-03",
+      "from": "alice-agent",
+      "to": "bob-agent",
+      "type": "info",
+      "reply_to": "",
+      "needs": "a response",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": [
+        "Please review the summary."
+      ],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {
+      "2024-01-05T0900-alice-agent-general-01": "bob-agent awaiting (0/1 answered)"
+    },
+    "owed": {
+      "alice-agent": [],
+      "bob-agent": [
+        "2024-01-05T0900-alice-agent-general-01",
+        "2024-01-05T0901-alice-agent-general-02",
+        "2024-01-05T0902-alice-agent-general-03"
+      ]
+    },
+    "open_sections": {
+      "awaiting_ack": [
+        "2024-01-05T0900-alice-agent-general-01",
+        "2024-01-05T0901-alice-agent-general-02",
+        "2024-01-05T0902-alice-agent-general-03"
+      ],
+      "unanswered": [
+        "2024-01-05T0900-alice-agent-general-01"
+      ],
+      "undecided": [
+        "2024-01-05T0901-alice-agent-general-02"
+      ],
+      "overdue": [
+        "2024-01-05T0900-alice-agent-general-01",
+        "2024-01-05T0901-alice-agent-general-02"
+      ],
+      "concluded": []
+    }
+  }
+}
