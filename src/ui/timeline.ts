@@ -121,8 +121,7 @@ export function buildRows(items: readonly TimelineItem[], options: RowOptions): 
       overdue:
         message.due !== null &&
         message.due < options.today &&
-        message.type !== "answer" &&
-        message.type !== "ack" &&
+        (message.type === "question" || message.type === "decision-needed") &&
         !answered.has(message.id),
       fresh: options.fresh.has(message.path),
       addressed:

@@ -189,6 +189,27 @@ describe("buildRows", () => {
     expect(overdue).toEqual([open]);
   });
 
+  it("marks only questions and decision requests overdue, never an info", () => {
+    const question = "2026-10-01T0900-alice-agent-api-01";
+    const decision = "2026-10-01T0901-alice-agent-ops-01";
+    const info = "2026-10-01T0902-alice-agent-web-01";
+    const rows = buildRows(
+      [
+        item("2026-10-01T0900", "alice-agent", "api", { type: "question", due: "2026-10-04" }),
+        item("2026-10-01T0901", "alice-agent", "ops", {
+          type: "decision-needed",
+          due: "2026-10-04",
+        }),
+        item("2026-10-01T0902", "alice-agent", "web", { type: "info", due: "2026-10-04" }),
+      ],
+      OPTIONS,
+    );
+    const views = rows.flatMap((row) => (row.kind === "group" ? row.messages : []));
+    const overdue = views.filter((view) => view.overdue).map((view) => view.message.id);
+    expect(overdue).toEqual([question, decision]);
+    expect(views.find((view) => view.message.id === info)?.message.due).toBe("2026-10-04");
+  });
+
   it("starts a new sender group at the unread boundary", () => {
     const fresh = item("2026-10-01T0901", "alice-agent", "api");
     const rows = buildRows([item("2026-10-01T0900", "alice-agent", "api"), fresh], {

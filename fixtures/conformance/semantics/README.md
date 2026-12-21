@@ -25,7 +25,10 @@ section keys to ordered message IDs. These outputs deliberately capture
 current behavior, including marked known gaps.
 
 The CLI evaluates dates using the current date in the configured repository
-timezone. A due date is overdue only when it is earlier than that date. Owed
+timezone. A due date is overdue only when it is earlier than that date. Only a
+`question` that is not closed and a `decision-needed` without an `answer` can be
+overdue; `info`, `ack` and `answer` messages are never overdue, even with a past
+due date (an `info` with a due date can still be owed). Owed
 items sort overdue entries first by due date then ID, followed by other entries
 by ID. The `due-after-ack` fixture uses `2000-01-01`, deliberately earlier than
 the dates when this test suite is run; the runner does not freeze the clock.
