@@ -4,6 +4,7 @@ import { Secret } from "../src/credentials/secret";
 import { Loader, SetupError } from "../src/loader/loader";
 import { MAX_MERGED_TOPICS } from "../src/source/topic-layout";
 import { readTopicList, topicLoader } from "../src/loader/topic-reader";
+import { deriveQuestionStates } from "../src/message/questions";
 import {
   isKnownLayout,
   isTopicFolderName,
@@ -15,6 +16,7 @@ import {
 } from "../src/message/topic-layout";
 import { FixtureSource } from "../src/source/fixture";
 import { GitHubSource } from "../src/source/github";
+import { mergeSnapshots } from "../src/ui/merged-snapshot";
 import { messageText } from "./support";
 
 const MARKER = "collab-protocol: 1\ninbox-layout: topic\nparticipants: alice-agent, bob-agent\n";
@@ -510,6 +512,58 @@ describe("topic scoping and layout edge cases", () => {
     expect(general.getSnapshot().items).toEqual([]);
     const list = await readTopicList(new FixtureSource(files));
     expect(list.topics.map((topic) => topic.name)).toEqual(["api", "general"]);
+  });
+});
+
+describe("question states while a topic has unloaded messages", () => {
+  const ask = (topic: string, stamp: string): [string, string] => {
+    const mid = `${stamp}-alice-agent-${topic}-01`;
+    return [
+      `topics/${topic}/inbox/${mid.slice(0, 7)}/${mid}.md`,
+      messageText(mid, "alice-agent", topic, { type: "question", to: "bob-agent" }),
+    ];
+  };
+  const files = repoOf([
+    ask("general", "2026-10-05T0900"),
+    ask("general", "2026-11-05T0900"),
+    ask("general", "2026-12-05T0900"),
+    ask("api", "2026-10-06T0900"),
+  ]);
+  const open = async (topic: string, pageSize: number) => {
+    const loader = topicLoader(new FixtureSource(files), topic, { pageSize });
+    await loader.open();
+    return loader;
+  };
+  const states = (...loaders: Loader[]) => {
+    const merged = mergeSnapshots(loaders.map((loader) => loader.getSnapshot()));
+    const messages = merged.items.flatMap((item) =>
+      item.kind === "message" ? [item.message] : [],
+    );
+    return Object.fromEntries(
+      deriveQuestionStates(messages, merged.participants, [], {
+        rosterKnown: merged.rosterKnown,
+        incompleteTopics: merged.incompleteTopics,
+      }).map((state) => [state.question.id.slice(0, 15), state.state]),
+    );
+  };
+
+  it("knows every loaded question newer than the unlisted months, in any topic", async () => {
+    const general = await open("general", 1);
+    expect(general.getSnapshot().hasOlder).toBe(true);
+    expect(states(general, await open("api", 50))).toEqual({
+      "2026-10-06T0900": "open",
+      "2026-12-05T0900": "open",
+    });
+  });
+
+  it("does not know the questions of a topic cut short by a jump, but knows the others", async () => {
+    const general = await open("general", 50);
+    await general.jumpTo("2026-11-30");
+    expect(states(general, await open("api", 50))).toEqual({
+      "2026-10-05T0900": "unknown",
+      "2026-10-06T0900": "open",
+      "2026-11-05T0900": "unknown",
+    });
   });
 });
 

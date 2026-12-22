@@ -43,7 +43,9 @@ export interface LoaderSnapshot {
   readonly rosterKnown: boolean;
   /**
    * For each topic with pending or unavailable message files, the id of its newest such file; null
-   * when the topic of one cannot be determined, or the window is cut short (Jump to date).
+   * when the topic of one cannot be determined, or, in a loader that is not for one topic, when
+   * months are unlisted or the window is cut short (Jump to date). A loader for one topic gives an
+   * upper bound of the unloaded ids instead, so its gaps never put another topic in doubt.
    * Everything that answers a question comes after it, so a question is only in doubt when an
    * unloaded message is not older than the question.
    */
@@ -62,7 +64,12 @@ export interface LoaderOptions {
    * file names cannot say exactly which topic a message has). A dropped file is not read again.
    */
   readonly keep?: (item: TimelineItem) => boolean;
+  /** The one topic this loader reads, when its source is scoped to a topic. */
+  readonly topic?: string;
 }
+
+/** Sorts after every message id. */
+const AFTER_EVERY_ID = "9999-99-99T9999";
 
 /** The repository is not a readable collaboration repository. */
 export class SetupError extends Error {
@@ -133,6 +140,7 @@ export class Loader {
   private readonly pageSize: number;
   private readonly concurrency: number;
   private readonly keep: (item: TimelineItem) => boolean;
+  private readonly topic: string | null;
   /** Files read and dropped by `keep`, so a refresh does not treat them as new. */
   private readonly ignored = new Set<string>();
   private head: Head | null = null;
@@ -189,6 +197,7 @@ export class Loader {
     this.pageSize = options.pageSize ?? 50;
     this.concurrency = options.concurrency ?? 6;
     this.keep = options.keep ?? (() => true);
+    this.topic = options.topic ?? null;
     this.attachments = new AttachmentReader(this.source, () => this.head?.revision ?? null);
   }
 
@@ -543,13 +552,20 @@ export class Loader {
   }
 
   private incompleteTopics(): Readonly<Record<string, string>> | null {
-    if (!this.rosterKnown || this.unlistedMonths.length > 0 || this.cutoff !== null) return null;
+    if (!this.rosterKnown) return null;
+    const newest: Record<string, string> = {};
+    if (this.cutoff !== null || this.unlistedMonths.length > 0) {
+      if (this.topic === null) return null;
+      // Anything newer than a jump's last day is unloaded. Otherwise only the unlisted months are,
+      // newest first, and no id of a month sorts after its day 99.
+      const month = this.unlistedMonths[0]?.name ?? "";
+      newest[this.topic] = this.cutoff !== null ? AFTER_EVERY_ID : `${month}-99T9999`;
+    }
     const senders = [...this.participants, ...this.formerParticipants];
     const incompletePaths = [
       ...this.pending.map((entry) => entry.path),
       ...[...this.unavailable.values()].map((retry) => retry.entry.path),
     ];
-    const newest: Record<string, string> = {};
     for (const path of incompletePaths) {
       const possibleTopics = topicsForMessagePath(path, senders);
       if (possibleTopics === null) return null;
