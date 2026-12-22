@@ -23,13 +23,16 @@ export interface QuestionState {
   readonly acks: readonly Message[];
 }
 
+/** The `incompleteTopics` key for unloaded messages that may belong to any topic. */
+export const ANY_TOPIC = "*";
+
 export interface QuestionDerivationContext {
   /** False while the loader has not read the marker for the current revision. */
   readonly rosterKnown?: boolean;
-  /** Topics with pending/unavailable files, or null when their topics are unknown. */
   /**
-   * The id of the newest unloaded or unavailable message of each topic, or null when that is not
-   * known. A question is unknown only when such a message is not older than the question.
+   * The id of the newest unloaded or unavailable message of each topic (ANY_TOPIC when its topic is
+   * not known), or null when that is not known. A question is unknown only when such a message is
+   * not older than the question.
    */
   readonly incompleteTopics?: Readonly<Record<string, string>> | null;
 }
@@ -50,8 +53,10 @@ function mayHaveUnloadedReply(
   incompleteTopics: Readonly<Record<string, string>> | undefined,
   question: Message,
 ): boolean {
-  const newest = incompleteTopics?.[question.topic];
-  return newest !== undefined && newest.slice(0, 15) >= question.id.slice(0, 15);
+  return [question.topic, ANY_TOPIC].some((topic) => {
+    const newest = incompleteTopics?.[topic];
+    return newest !== undefined && newest.slice(0, 15) >= question.id.slice(0, 15);
+  });
 }
 
 function bodyText(message: Message): string {

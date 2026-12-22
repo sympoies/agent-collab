@@ -183,35 +183,82 @@ describe("Loader.open", () => {
     ).toMatchObject({ state: "unknown", progress: null });
   });
 
-  it("keeps the topics unknown when an unloaded file's topic cannot be determined", async () => {
-    const questionId = "2026-10-01T0902-alice-agent-api-01";
-    // A sender who is not in the roster: the topic of this older, still unloaded file is unknown.
-    const strangerId = "2026-10-01T0800-zed-agent-api-01";
+  it("knows the questions newer than the unlisted months, whatever their topic", async () => {
+    const ask = (stamp: string, topic: string): [string, string] => {
+      const id = `${stamp}-alice-agent-${topic}-01`;
+      return [
+        `inbox/${id.slice(0, 7)}/${id}.md`,
+        messageText(id, "alice-agent", topic, { to: "bob-agent", type: "question" }),
+      ];
+    };
     const files = {
       ...repo([], `${MARKER}participants: alice-agent,bob-agent\n`),
-      [`inbox/2026-10/${strangerId}.md`]: messageText(strangerId, "zed-agent", "api", {
-        to: "",
-        type: "info",
-      }),
-      [`inbox/2026-10/${questionId}.md`]: messageText(questionId, "alice-agent", "api", {
-        to: "",
-        type: "question",
-      }),
+      ...Object.fromEntries([
+        ask("2026-08-05T0900", "ops"),
+        ask("2026-09-05T0900", "api"),
+        ask("2026-10-05T0900", "ops"),
+        ask("2026-11-05T0900", "api"),
+      ]),
     };
-    const loader = new Loader(new FixtureSource(files), { pageSize: 1 });
+    const loader = new Loader(new FixtureSource(files), { pageSize: 2 });
     await loader.open();
-    const snapshot = loader.getSnapshot();
-    expect(snapshot.incompleteTopics).toBeNull();
-    const messages = snapshot.items.flatMap((item) =>
-      item.kind === "message" ? [item.message] : [],
-    );
-    expect(
-      deriveQuestionStates(messages, snapshot.participants, snapshot.formerParticipants, {
+    const states = () => {
+      const snapshot = loader.getSnapshot();
+      const messages = snapshot.items.flatMap((item) =>
+        item.kind === "message" ? [item.message] : [],
+      );
+      return deriveQuestionStates(messages, snapshot.participants, [], {
         rosterKnown: snapshot.rosterKnown,
         incompleteTopics: snapshot.incompleteTopics,
-      })[0],
-    ).toMatchObject({ state: "unknown", progress: null });
+      }).map((state) => [state.question.id.slice(0, 7), state.state]);
+    };
+    expect(loader.getSnapshot().hasOlder).toBe(true);
+    expect(states()).toEqual([
+      ["2026-10", "open"],
+      ["2026-11", "open"],
+    ]);
+    // A newer message is unloaded after a jump, so nothing is known.
+    await loader.jumpTo("2026-10-31");
+    expect(states().map(([, state]) => state)).toEqual(["unknown", "unknown"]);
   });
+
+  it.each([
+    ["older than", "2026-10-01T0800", "open"],
+    ["newer than", "2026-10-01T0903", "unknown"],
+  ])(
+    "counts a file whose topic cannot be determined against every topic: %s the question",
+    async (_age, stamp, expected) => {
+      const questionId = "2026-10-01T0902-alice-agent-api-01";
+      // A sender who is not in the roster: the topic of this unreadable file is unknown.
+      const strangerId = `${stamp}-zed-agent-api-01`;
+      const files = {
+        ...repo([], `${MARKER}participants: alice-agent,bob-agent\n`),
+        [`inbox/2026-10/${strangerId}.md`]: messageText(strangerId, "zed-agent", "api", {
+          to: "",
+          type: "info",
+        }),
+        [`inbox/2026-10/${questionId}.md`]: messageText(questionId, "alice-agent", "api", {
+          to: "",
+          type: "question",
+        }),
+      };
+      const source = new FixtureSource(files);
+      source.failReads([`inbox/2026-10/${strangerId}.md`]);
+      const loader = new Loader(source);
+      await loader.open();
+      const snapshot = loader.getSnapshot();
+      expect(snapshot.incompleteTopics).toEqual({ "*": strangerId });
+      const messages = snapshot.items.flatMap((item) =>
+        item.kind === "message" ? [item.message] : [],
+      );
+      expect(
+        deriveQuestionStates(messages, snapshot.participants, snapshot.formerParticipants, {
+          rosterKnown: snapshot.rosterKnown,
+          incompleteTopics: snapshot.incompleteTopics,
+        })[0],
+      ).toMatchObject({ state: expected });
+    },
+  );
 
   it("reports the newest of the unloaded and the failed files of a topic", async () => {
     const olderA = "2026-10-01T0800-alice-agent-api-01";
@@ -478,7 +525,7 @@ describe("Loader.jumpTo", () => {
     const loader = await opened(new FixtureSource(files), 50);
     expect(loader.getSnapshot().incompleteTopics).toEqual({});
     await loader.jumpTo("2026-08-15");
-    expect(loader.getSnapshot().incompleteTopics).toBeNull();
+    expect(loader.getSnapshot().incompleteTopics).toEqual({ "*": "9999-99-99T9999" });
   });
 });
 
