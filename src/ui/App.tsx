@@ -1554,7 +1554,6 @@ export function App({
                           {t("topic.label", { topic: summary.topic })}
                         </span>
                         <TopicStateCue flags={topicPreferenceFlags(summary.topic)} />
-                        <span className="count">{summary.count}</span>
                         {unread !== undefined && (
                           <span
                             className="count"
