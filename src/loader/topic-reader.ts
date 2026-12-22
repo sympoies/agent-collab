@@ -129,6 +129,7 @@ export function topicLoader(
 ): Loader {
   return new Loader(new TopicLayoutSource(source, { topic }), {
     ...options,
+    topic,
     // A legacy file name cannot say exactly which topic a message has (an id ending in -api may
     // be topic api or x-api), so the view keeps only messages whose parsed topic is this one.
     keep: (item) => item.kind !== "message" || item.message.topic === topic,

@@ -581,9 +581,11 @@ public blobs.
   (`incompleteTopics`), and a question is `unknown` only when that id is not older than the
   question, compared by the minute prefix of the id so a message of the same minute counts. A
   question inside the loaded window with only older history unloaded shows its real state (open,
-  answered or concluded). It stays unknown, conservatively, when the roster is not known, when
-  Jump to date has cut the window short (newer messages are unloaded), when listed months are
-  not yet read, and when the topic of an unloaded or failed file cannot be determined.
+  answered or concluded). It stays unknown, conservatively, when the roster is not known. A loader for
+  one topic keeps the doubt to that topic, whoever sent the unloaded file: after Jump to date every question of the topic is unknown (newer messages
+  are unloaded), and unread months put in doubt only questions not newer than the newest of them.
+  A loader that is not for one topic cannot tell which topics these gaps touch, so there every
+  question is unknown, as it is when the topic of an unloaded or failed file cannot be determined.
 
   The Questions row is a tree node. Pressing it opens the page with every question (open,
   concluded and answered, as above) and expands its children; pressing it again while that page
