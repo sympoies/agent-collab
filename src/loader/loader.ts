@@ -2,6 +2,7 @@
 // newest-first paging and change detection (docs/design.md, sections 4 and 7).
 
 import { parseMessageFile } from "../message/parse";
+import { ANY_TOPIC } from "../message/questions";
 import {
   isKnownLayout,
   markerLayout,
@@ -42,10 +43,10 @@ export interface LoaderSnapshot {
   /** True when the marker for the currently published revision was read successfully. */
   readonly rosterKnown: boolean;
   /**
-   * For each topic with pending or unavailable message files, the id of its newest such file; null
-   * when the topic of one cannot be determined, or, in a loader that is not for one topic, when
-   * months are unlisted or the window is cut short (Jump to date). A loader for one topic gives an
-   * upper bound of the unloaded ids instead, so its gaps never put another topic in doubt.
+   * For each topic with unlisted, pending or unavailable messages, the id of the newest of them or
+   * an upper bound of it. The key is ANY_TOPIC when the topic cannot be determined; a loader for
+   * one topic always names it, so its gaps never put another topic in doubt. Null when every
+   * question is in doubt.
    * Everything that answers a question comes after it, so a question is only in doubt when an
    * unloaded message is not older than the question.
    */
@@ -96,10 +97,10 @@ const PER_FILE_ERRORS: ReadonlySet<SourceErrorKind> = new Set([
   "unexpected",
 ]);
 
-function topicsForMessagePath(path: string, senders: readonly string[]): readonly string[] | null {
+function topicsForMessagePath(path: string, senders: readonly string[]): readonly string[] {
   const fileName = path.slice(path.lastIndexOf("/") + 1);
   const match = /^(\d{4}-\d{2}-\d{2}T\d{4})-(.+)-(\d{2})\.md$/.exec(fileName);
-  if (match === null) return null;
+  if (match === null) return [ANY_TOPIC];
   const senderAndTopic = match[2] as string;
   const topics = new Set<string>();
   for (const sender of senders) {
@@ -108,7 +109,7 @@ function topicsForMessagePath(path: string, senders: readonly string[]): readonl
     const topic = senderAndTopic.slice(prefix.length);
     if (/^[a-z0-9-]+$/.test(topic)) topics.add(topic);
   }
-  return topics.size === 0 ? null : [...topics];
+  return topics.size === 0 ? [ANY_TOPIC] : [...topics];
 }
 
 const newestFirst = (a: DirectoryEntry, b: DirectoryEntry): number =>
@@ -555,11 +556,10 @@ export class Loader {
     if (!this.rosterKnown) return null;
     const newest: Record<string, string> = {};
     if (this.cutoff !== null || this.unlistedMonths.length > 0) {
-      if (this.topic === null) return null;
       // Anything newer than a jump's last day is unloaded. Otherwise only the unlisted months are,
       // newest first, and no id of a month sorts after its day 99.
       const month = this.unlistedMonths[0]?.name ?? "";
-      newest[this.topic] = this.cutoff !== null ? AFTER_EVERY_ID : `${month}-99T9999`;
+      newest[this.topic ?? ANY_TOPIC] = this.cutoff !== null ? AFTER_EVERY_ID : `${month}-99T9999`;
     }
     const senders = [...this.participants, ...this.formerParticipants];
     const incompletePaths = [
@@ -569,8 +569,9 @@ export class Loader {
     for (const path of incompletePaths) {
       const possibleTopics =
         this.topic === null ? topicsForMessagePath(path, senders) : [this.topic];
-      if (possibleTopics === null) return null;
-      const id = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+      const name = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
+      // A name without a time gives no bound.
+      const id = /^\d{4}-\d{2}-\d{2}T\d{4}-/.test(name) ? name : AFTER_EVERY_ID;
       for (const topic of possibleTopics) {
         const known = newest[topic];
         if (known === undefined || id > known) newest[topic] = id;
