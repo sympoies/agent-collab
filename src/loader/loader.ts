@@ -567,7 +567,8 @@ export class Loader {
       ...[...this.unavailable.values()].map((retry) => retry.entry.path),
     ];
     for (const path of incompletePaths) {
-      const possibleTopics = topicsForMessagePath(path, senders);
+      const possibleTopics =
+        this.topic === null ? topicsForMessagePath(path, senders) : [this.topic];
       if (possibleTopics === null) return null;
       const id = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/, "");
       for (const topic of possibleTopics) {

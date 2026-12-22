@@ -556,6 +556,25 @@ describe("question states while a topic has unloaded messages", () => {
     });
   });
 
+  it("keeps an unloaded file of a sender outside the roster in doubt for its own topic only", async () => {
+    const stranger = "2026-12-01T0900-zed-agent-general-01";
+    const source = new FixtureSource({
+      ...repoOf([ask("general", "2026-12-05T0900")]),
+      [`topics/general/inbox/2026-12/${stranger}.md`]: messageText(
+        stranger,
+        "zed-agent",
+        "general",
+      ),
+    });
+    const general = topicLoader(source, "general", { pageSize: 1 });
+    await general.open();
+    expect(general.getSnapshot().incompleteTopics).toEqual({ general: stranger });
+    expect(states(general, await open("api", 50))).toEqual({
+      "2026-10-06T0900": "open",
+      "2026-12-05T0900": "open",
+    });
+  });
+
   it("does not know the questions of a topic cut short by a jump, but knows the others", async () => {
     const general = await open("general", 50);
     await general.jumpTo("2026-11-30");
