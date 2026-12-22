@@ -98,6 +98,23 @@ describe("legacy topic row unread badges", () => {
     expect(button.getAttribute("aria-description")).toBe("At least 2 unread");
   });
 
+  it("shows one count per row: the unread badge, not the loaded total beside it", async () => {
+    const host = await mount(
+      new FixtureSource(
+        repository([
+          ["2026-10", 1, 10],
+          ["2026-10", 2, 20],
+          ["2026-10", 3, 30],
+          ["2026-09", 1, 10],
+        ]),
+      ),
+      2,
+    );
+    const button = row(host, "api");
+    expect(button.querySelectorAll(".count")).toHaveLength(1);
+    expect(button.querySelector(".count")?.getAttribute("data-count")).toBe("2+");
+  });
+
   it("reads 99+ with an At least description when the bound reaches a hundred", async () => {
     // One hundred and one October messages: the first page of 100 loads, one stays pending, and
     // September stays unlisted, so the bound is the 100 loaded ids.
