@@ -82,6 +82,15 @@ export function buildRows(items: readonly TimelineItem[], options: RowOptions): 
     ),
   );
 
+  /** Whether a question or decision request still waits for an answer; nothing else can. */
+  const waiting = (message: Message): boolean => {
+    if (message.type !== "question" && message.type !== "decision-needed") return false;
+    // One answer may not be enough, and a conclusion closes a question without any. An unknown
+    // state makes no claim. Without a derived state (no roster) any answer closes it.
+    const question = receipts.get(message.id)?.question ?? null;
+    return question === null ? !answered.has(message.id) : question.state === "open";
+  };
+
   const rows: Row[] = [];
   let day: string | null = null;
   let group: {
@@ -118,11 +127,7 @@ export function buildRows(items: readonly TimelineItem[], options: RowOptions): 
     const view: MessageView = {
       message,
       parent: message.replyTo === null ? null : (byId.get(message.replyTo) ?? null),
-      overdue:
-        message.due !== null &&
-        message.due < options.today &&
-        (message.type === "question" || message.type === "decision-needed") &&
-        !answered.has(message.id),
+      overdue: message.due !== null && message.due < options.today && waiting(message),
       fresh: options.fresh.has(message.path),
       addressed:
         options.viewer !== null &&
