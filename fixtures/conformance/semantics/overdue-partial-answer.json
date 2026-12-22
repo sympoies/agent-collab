@@ -1,0 +1,76 @@
+{
+  "format_version": 1,
+  "name": "overdue-partial-answer",
+  "roster": [
+    "alice-agent",
+    "bob-agent",
+    "carol-agent"
+  ],
+  "messages": [
+    {
+      "id": "2024-01-10T0900-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "bob-agent, carol-agent",
+      "type": "question",
+      "reply_to": "",
+      "needs": "a response",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": [
+        "Which field is required?"
+      ],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-10T0901-bob-agent-general-01",
+      "from": "bob-agent",
+      "to": "alice-agent",
+      "type": "answer",
+      "reply_to": "2024-01-10T0900-alice-agent-general-01",
+      "needs": "none",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": [
+        "The name field."
+      ],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-10T0902-carol-agent-general-01",
+      "from": "carol-agent",
+      "to": "alice-agent",
+      "type": "ack",
+      "reply_to": "2024-01-10T0900-alice-agent-general-01",
+      "needs": "none",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": [
+        "Received."
+      ],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {
+      "2024-01-10T0900-alice-agent-general-01": "bob-agent answered, carol-agent awaiting (1/2 answered)"
+    },
+    "owed": {
+      "alice-agent": [],
+      "bob-agent": [],
+      "carol-agent": [
+        "2024-01-10T0900-alice-agent-general-01"
+      ]
+    },
+    "open_sections": {
+      "awaiting_ack": [],
+      "unanswered": [
+        "2024-01-10T0900-alice-agent-general-01"
+      ],
+      "undecided": [],
+      "overdue": [
+        "2024-01-10T0900-alice-agent-general-01"
+      ],
+      "concluded": []
+    }
+  }
+}

@@ -2,7 +2,7 @@
 
 Vendored copy of `conformance/semantics/` from
 [sympoies/agent-collab-template](https://github.com/sympoies/agent-collab-template) at commit
-`6ea48d425bdd4b8d4e6ad90a0f00cd44e58db5bf` (format version 1). `README.md` and the JSON files
+`9a4ec6746a7c065dca8ae2bb265ca073a6df8fe5` (format version 1). `README.md` and the JSON files
 are unchanged copies; `tests/semantics-conformance.test.ts` runs every JSON file here.
 
 ## What the viewer checks

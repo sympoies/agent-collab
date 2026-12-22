@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { TimelineItem } from "../src/loader/loader";
 import { parseMessageFile } from "../src/message/parse";
+import { deriveQuestionStates, type QuestionDerivationContext } from "../src/message/questions";
+import { buildReceipts } from "../src/message/receipts";
 import { buildRows, topicSummaries, type Row } from "../src/ui/timeline";
 import { messageText } from "./support";
 
@@ -187,6 +189,44 @@ describe("buildRows", () => {
         : [],
     );
     expect(overdue).toEqual([open]);
+  });
+
+  describe("overdue questions follow the derived question state", () => {
+    const ROSTER = ["alice-agent", "bob-agent", "carol-agent"];
+    const question = "2026-10-01T0900-alice-agent-api-01";
+    const asked = item("2026-10-01T0900", "alice-agent", "api", {
+      type: "question",
+      to: "bob-agent, carol-agent",
+      due: "2026-10-04",
+    });
+    const reply = (stamp: string, from: string, fields: Record<string, string> = {}) =>
+      item(stamp, from, "api", { type: "answer", reply_to: question, ...fields });
+
+    function overdueIds(items: readonly TimelineItem[], context: QuestionDerivationContext = {}) {
+      const messages = items.flatMap((entry) => (entry.kind === "message" ? [entry.message] : []));
+      const states = deriveQuestionStates(messages, ROSTER, [], context);
+      const receipts = buildReceipts(messages, ROSTER, [], states);
+      return buildRows(items, { ...OPTIONS, receipts }).flatMap((row) =>
+        row.kind === "group"
+          ? row.messages.filter((view) => view.overdue).map((view) => view.message.id)
+          : [],
+      );
+    }
+
+    it("stays overdue until every needed recipient has answered", () => {
+      const partial = [asked, reply("2026-10-01T0901", "bob-agent")];
+      expect(overdueIds(partial)).toEqual([question]);
+      expect(overdueIds([...partial, reply("2026-10-01T0902", "carol-agent")])).toEqual([]);
+    });
+
+    it("is not overdue once its sender concluded it", () => {
+      const conclusion = reply("2026-10-01T0903", "alice-agent", { type: "info", to: "all" });
+      expect(overdueIds([asked, conclusion])).toEqual([]);
+    });
+
+    it("makes no overdue claim while the question state is unknown", () => {
+      expect(overdueIds([asked], { rosterKnown: false })).toEqual([]);
+    });
   });
 
   it("marks only questions and decision requests overdue, never an info", () => {

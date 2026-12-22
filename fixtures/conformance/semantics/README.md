@@ -14,8 +14,9 @@ equal its length. Message IDs and dates are fixed. The runner creates a
 temporary local Git repository and materializes the messages in its inbox. It
 needs no network access.
 
-Expected `question_states` maps question IDs to the rendered English state
-column in `index.md`. The viewer maps `concluded` directly to concluded; a
+Expected `question_states` maps the ID of every question in the fixture to the
+rendered English state column in `index.md`; the runner fails when a question is
+not listed. The viewer maps `concluded` directly to concluded; a
 progress value below its target (for example, `0/1 answered` or
 `1/2 answered`) is open; progress at or above its target is answered. The CLI
 may prefix progress with per-recipient status, such as `bob-agent awaiting`
@@ -28,7 +29,10 @@ The CLI evaluates dates using the current date in the configured repository
 timezone. A due date is overdue only when it is earlier than that date. Only a
 `question` that is not closed and a `decision-needed` without an `answer` can be
 overdue; `info`, `ack` and `answer` messages are never overdue, even with a past
-due date (an `info` with a due date can still be owed). Owed
+due date (an `info` with a due date can still be owed). A question needing
+several answers stays open, and so can be overdue, until its target is met
+(`overdue-partial-answer`); a concluded question is closed (`overdue-concluded`).
+Owed
 items sort overdue entries first by due date then ID, followed by other entries
 by ID. The `due-after-ack` fixture uses `2000-01-01`, deliberately earlier than
 the dates when this test suite is run; the runner does not freeze the clock.

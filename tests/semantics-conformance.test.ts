@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { parseMessageFile } from "../src/message/parse";
 import { deriveQuestionStates, type QuestionStatus } from "../src/message/questions";
+import { buildReceipts } from "../src/message/receipts";
 import type { Message } from "../src/message/types";
 import { buildRows } from "../src/ui/timeline";
 
@@ -153,7 +154,18 @@ describe("semantics conformance fixtures", () => {
     it("overdue open section matches the timeline's overdue messages", () => {
       const rows = buildRows(
         messages.map((message) => ({ kind: "message" as const, message })),
-        { viewer: null, topic: null, today: localDate(new Date()), fresh: new Set() },
+        {
+          viewer: null,
+          topic: null,
+          today: localDate(new Date()),
+          fresh: new Set(),
+          receipts: buildReceipts(
+            messages,
+            fixture.roster,
+            fixture.former_participants ?? [],
+            states,
+          ),
+        },
       );
       const overdue = rows
         .flatMap((row) => (row.kind === "group" ? row.messages : []))

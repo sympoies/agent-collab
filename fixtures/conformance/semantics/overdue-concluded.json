@@ -1,0 +1,58 @@
+{
+  "format_version": 1,
+  "name": "overdue-concluded",
+  "roster": [
+    "alice-agent",
+    "bob-agent",
+    "carol-agent"
+  ],
+  "messages": [
+    {
+      "id": "2024-01-10T0910-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "bob-agent, carol-agent",
+      "type": "question",
+      "reply_to": "",
+      "needs": "a response",
+      "due": "2000-01-01",
+      "topic": "general",
+      "body": [
+        "Which format should we use?"
+      ],
+      "body_line_count": 1
+    },
+    {
+      "id": "2024-01-10T0911-alice-agent-general-01",
+      "from": "alice-agent",
+      "to": "all",
+      "type": "info",
+      "reply_to": "2024-01-10T0910-alice-agent-general-01",
+      "needs": "none",
+      "due": "",
+      "topic": "general",
+      "body": [
+        "We will use plain text."
+      ],
+      "body_line_count": 1
+    }
+  ],
+  "expected": {
+    "question_states": {
+      "2024-01-10T0910-alice-agent-general-01": "concluded"
+    },
+    "owed": {
+      "alice-agent": [],
+      "bob-agent": [],
+      "carol-agent": []
+    },
+    "open_sections": {
+      "awaiting_ack": [],
+      "unanswered": [],
+      "undecided": [],
+      "overdue": [],
+      "concluded": [
+        "2024-01-10T0910-alice-agent-general-01"
+      ]
+    }
+  }
+}
